@@ -10,6 +10,7 @@ import { MdContactSupport, MdAssignment } from "react-icons/md";
 import { IoPeopleSharp } from "react-icons/io5";
 import { FaBookOpenReader } from "react-icons/fa6";
 import { LuMessagesSquare } from "react-icons/lu";
+import { CalendarCheck2, ClipboardList } from "lucide-react";
 
 
 const SidebarItems = [
@@ -32,6 +33,16 @@ const SidebarItems = [
     name: "Teachers",
     href: "/modules/users/supervisor/ui/teachers",
     icon: FaBookOpenReader,
+  },
+  {
+    name: "Attendance Management",
+    href: "/modules/users/supervisor/ui/attendance",
+    icon: CalendarCheck2,
+  },
+  {
+    name: "Leave Management",
+    href: "/modules/users/supervisor/ui/Leavemanagement",
+    icon: ClipboardList,
   },
   {
     name: "Messages",
