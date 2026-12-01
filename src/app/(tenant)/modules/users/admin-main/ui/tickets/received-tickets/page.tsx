@@ -139,7 +139,15 @@ const roleBadgeClass = (role: string) => {
   }
 };
 
-export default function ReceivedTicketsContent() {
+interface ReceivedTicketsContentProps {
+  actorRole?: string;
+  tokenStorageKey?: string;
+}
+
+export default function ReceivedTicketsContent({
+  actorRole = "ADMIN",
+  tokenStorageKey = "AdminAuthToken",
+}: ReceivedTicketsContentProps) {
   const [tickets, setTickets] = useState<ReceivedTicketItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -167,13 +175,13 @@ export default function ReceivedTicketsContent() {
       setIsLoading(true);
       setLoadError(null);
       try {
-        const token = localStorage.getItem("AdminAuthToken");
+        const token = localStorage.getItem(tokenStorageKey);
         if (!token) {
           throw new Error("Your session has expired. Please sign in again.");
         }
 
         const response = await fetch(
-          `${AppApiEndpoints.API_END_POINT.replace(/\/$/, "")}${AppApiEndpoints.TICKET.GET_TICKETS}?view=received&role=ADMIN`,
+          `${AppApiEndpoints.API_END_POINT.replace(/\/$/, "")}${AppApiEndpoints.TICKET.GET_TICKETS}?view=received&role=${encodeURIComponent(actorRole)}`,
           {
             headers: { Authorization: `Bearer ${token}` },
             signal: controller.signal,
@@ -237,7 +245,7 @@ export default function ReceivedTicketsContent() {
 
     void loadTickets();
     return () => controller.abort();
-  }, []);
+  }, [actorRole, tokenStorageKey]);
 
   const categoryOptions = useMemo(
     () => Array.from(new Set(tickets.map((t) => t.category))).filter(Boolean),
@@ -886,6 +894,8 @@ export default function ReceivedTicketsContent() {
       {ticketDetailsModal && (
         <TicketDetailsModalComponent
           ticket={ticketDetailsModal}
+          actorRole={actorRole}
+          tokenStorageKey={tokenStorageKey}
           onClose={() => setTicketDetailsModal(null)}
           onUpdated={(status) => {
             setTickets((currentTickets) =>

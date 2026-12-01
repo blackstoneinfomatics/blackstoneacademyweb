@@ -1,7 +1,7 @@
 "use client";
 
 import { motion } from "framer-motion";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { AppApiEndpoints } from "@/app/_components/contents/api-endpoints";
 
 type ChatSource = "TENANT" | "SUPER_ADMIN";
@@ -10,6 +10,11 @@ type SendAccess = "EVERYONE" | "ADMIN_ONLY";
 interface UserGroupDetailsProps {
   roomId: string;
   source: ChatSource;
+  currentUserId?: string;
+  currentUserRole?: string;
+  authToken?: string;
+  compact?: boolean;
+  allowedRoles?: string[];
   onClose: () => void;
   onDeleteGroup: () => Promise<void>;
 }
@@ -72,8 +77,8 @@ const logApiResponse = async (label: string, response: Response) => {
   });
 };
 
-const getAuthHeaders = () => {
-  const token = ["AdminAuthToken", "authToken", "token", "accessToken", "jwt"]
+const getAuthHeaders = (authToken?: string) => {
+  const token = authToken?.trim() || ["AdminAuthToken", "authToken", "token", "accessToken", "jwt"]
     .map((key) => window.localStorage.getItem(key)?.trim())
     .find(Boolean);
   return {
@@ -82,8 +87,8 @@ const getAuthHeaders = () => {
   };
 };
 
-const getUserId = () =>
-  window.localStorage.getItem("AdminPortalUserId")
+const getUserId = (userId?: string) =>
+  userId?.trim() || window.localStorage.getItem("AdminPortalUserId")
   || window.localStorage.getItem("AdminPortalId")
   || "";
 
@@ -162,7 +167,17 @@ const normalizeGroupDetails = (data: Record<string, unknown>, roomId: string, so
   };
 };
 
-const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupDetailsProps) => {
+const UserGroupDetails = ({
+  roomId,
+  source,
+  currentUserId,
+  currentUserRole = "ADMIN",
+  authToken,
+  compact = false,
+  allowedRoles,
+  onClose,
+  onDeleteGroup,
+}: UserGroupDetailsProps) => {
   const [details, setDetails] = useState<GroupDetails | null>(null);
   const [groupName, setGroupName] = useState("");
   const [description, setDescription] = useState("");
@@ -175,6 +190,7 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
   const [selectedRole, setSelectedRole] = useState("");
   const [groupUsers, setGroupUsers] = useState<GroupUser[]>([]);
   const [memberSelectionChanges, setMemberSelectionChanges] = useState<Record<string, boolean>>({});
+  const memberDetailsById = useRef(new Map<string, GroupUser>());
   const [usersLoading, setUsersLoading] = useState(false);
   const [usersError, setUsersError] = useState<string | null>(null);
   const [usersInfo, setUsersInfo] = useState<string | null>(null);
@@ -188,7 +204,7 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
 
   useEffect(() => {
     const controller = new AbortController();
-    const userId = getUserId();
+    const userId = getUserId(currentUserId);
     setLoading(true);
     setError(null);
     setDetails(null);
@@ -207,7 +223,7 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
         const response = await fetch(url, {
           method: "GET",
           cache: "no-store",
-          headers: getAuthHeaders(),
+          headers: getAuthHeaders(authToken),
           signal: controller.signal,
         });
         await logApiResponse("Get group details", response);
@@ -241,11 +257,12 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
     })();
 
     return () => controller.abort();
-  }, [roomId, source]);
+  }, [authToken, currentUserId, roomId, source]);
 
   const canUpdate = details?.canUpdate === true;
   useEffect(() => {
     setMemberSelectionChanges({});
+    memberDetailsById.current.clear();
   }, [roomId]);
 
   useEffect(() => {
@@ -271,7 +288,7 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
           {
             method: "GET",
             cache: "no-store",
-            headers: getAuthHeaders(),
+            headers: getAuthHeaders(authToken),
             signal: controller.signal,
           },
         );
@@ -288,11 +305,19 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
           throw new Error("The tenant roles response was not in the expected format.");
         }
 
-        const roleNames = Array.from(new Set(
+        const availableRoleNames = Array.from(new Set(
           ((result as { data: unknown[] }).data)
             .filter((role): role is string => typeof role === "string" && Boolean(role.trim()))
             .map((role) => role.trim()),
         ));
+        const allowedRoleKeys = allowedRoles?.map((role) =>
+          role.toUpperCase().replace(/[^A-Z0-9]/g, ""),
+        );
+        const roleNames = allowedRoleKeys
+          ? availableRoleNames.filter((role) =>
+              allowedRoleKeys.includes(role.toUpperCase().replace(/[^A-Z0-9]/g, "")),
+            )
+          : availableRoleNames;
         console.info("[UserGroupDetails] tenant roles loaded", { roles: roleNames });
         setTenantRoles(roleNames);
         setSelectedRole((currentRole) =>
@@ -310,7 +335,7 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
     })();
 
     return () => controller.abort();
-  }, []);
+  }, [allowedRoles, authToken]);
 
   useEffect(() => {
     if (activeTab !== "roles" || !selectedRole) {
@@ -349,7 +374,7 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
           {
             method: "GET",
             cache: "no-store",
-            headers: getAuthHeaders(),
+            headers: getAuthHeaders(authToken),
             signal: controller.signal,
           },
         );
@@ -376,6 +401,7 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
             isSelected: member.isSelected === true,
           }))
           .filter((user) => user.userId);
+        users.forEach((user) => memberDetailsById.current.set(user.userId, user));
         setGroupUsers(users);
         setUsersInfo(apiResponse.message || null);
         console.info("[UserGroupDetails] group members loaded", {
@@ -400,7 +426,7 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
     })();
 
     return () => controller.abort();
-  }, [activeTab, roomId, selectedRole, source]);
+  }, [activeTab, authToken, roomId, selectedRole, source]);
 
   const filteredRoles = useMemo(() => {
     const query = roleSearch.trim().toLowerCase();
@@ -412,6 +438,7 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
 
   const stageMemberSelection = (user: GroupUser, isSelected: boolean) => {
     if (!canUpdate || saving) return;
+    memberDetailsById.current.set(user.userId, user);
     console.info("[UserGroupDetails] member selection staged", {
       userId: user.userId,
       role: user.role,
@@ -451,7 +478,8 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
       const addUsers = Object.entries(memberSelectionChanges)
         .filter(([, isSelected]) => isSelected)
         .map(([userId]) => {
-          const user = groupUsers.find((member) => member.userId === userId);
+          const user = memberDetailsById.current.get(userId)
+            ?? groupUsers.find((member) => member.userId === userId);
           if (!user) {
             throw new Error(`Could not find the selected group member ${userId}.`);
           }
@@ -477,7 +505,7 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
         });
         const response = await fetch(url, {
           method: "PUT",
-          headers: getAuthHeaders(),
+          headers: getAuthHeaders(authToken),
           body: requestBody,
         });
         const responseText = await response.text();
@@ -531,7 +559,7 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
         await updateRoom({
           ...(addUsers.length ? { addUsers } : {}),
           ...(removeUsers.length ? { removeUsers } : {}),
-          updatedBy: "ADMIN",
+          updatedBy: currentUserRole,
         });
         const tenantId = getTenantId();
         if (tenantId && selectedRole) {
@@ -544,7 +572,7 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
           const response = await fetch(url, {
             method: "GET",
             cache: "no-store",
-            headers: getAuthHeaders(),
+            headers: getAuthHeaders(authToken),
           });
           const responseText = await response.text();
           let result: unknown = null;
@@ -594,6 +622,7 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
               isSelected: member.isSelected === true,
             }))
             .filter((user) => user.userId);
+          refreshedUsers.forEach((user) => memberDetailsById.current.set(user.userId, user));
           const expectedSelectionById = new Map(Object.entries(memberSelectionChanges));
           const mismatchedMembers = refreshedUsers.filter((user) =>
             expectedSelectionById.has(user.userId)
@@ -646,7 +675,7 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
           groupName: groupName.trim(),
           description: description.trim(),
           sendAccess,
-          updatedBy: "ADMIN",
+          updatedBy: currentUserRole,
         });
       }
 
@@ -662,7 +691,7 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
 
   return (
     <motion.div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/30 p-3 sm:p-5"
+      className={`fixed inset-0 z-[60] flex items-center justify-center bg-black/30 ${compact ? "p-2" : "p-3 sm:p-5"}`}
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
@@ -672,48 +701,50 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
         role="dialog"
         aria-modal="true"
         aria-labelledby="user-group-details-title"
-        className="flex max-h-[94vh] w-full max-w-[700px] flex-col overflow-hidden rounded-[18px] bg-white shadow-2xl"
+        className={`flex w-full flex-col overflow-hidden rounded-[18px] bg-white shadow-2xl ${compact ? "max-h-[86vh] max-w-[560px]" : "max-h-[94vh] max-w-[700px]"}`}
         initial={{ opacity: 0, y: 14, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         exit={{ opacity: 0, y: 14, scale: 0.98 }}
         onClick={(event) => event.stopPropagation()}
       >
-        <header className="border-b border-[#E6EAF2] bg-gradient-to-b from-[#EEF2FB] to-white px-6 py-5">
-          <div className="flex items-center gap-4">
-            <div className="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-[14px] bg-[#F3F4F6] text-[28px] font-semibold text-[#98A2B3] ring-2 ring-white shadow">
+        <header className={`border-b border-[#E6EAF2] bg-gradient-to-b from-[#EEF2FB] to-white ${compact ? "px-4 py-3" : "px-6 py-5"}`}>
+          <div className={`flex items-center ${compact ? "gap-2.5" : "gap-4"}`}>
+            <div className={`flex shrink-0 items-center justify-center rounded-[14px] bg-[#F3F4F6] font-medium text-[#98A2B3] ring-2 ring-white shadow ${compact ? "h-12 w-12 text-[20px]" : "h-[72px] w-[72px] text-[28px]"}`}>
               {details?.groupName.charAt(0).toUpperCase() || "G"}
             </div>
             <div className="min-w-0 flex-1">
-              <h2 id="user-group-details-title" className="truncate text-[20px] font-bold text-[#101828]">
+              <h2 id="user-group-details-title" className={`truncate font-semibold text-[#101828] ${compact ? "text-[15px]" : "text-[19px]"}`}>
                 {loading ? "Loading group details..." : details?.groupName || "Group details"}
               </h2>
-              <p className="mt-1 truncate text-[14px] text-[#667085]">
+              <p className={`truncate text-[#667085] ${compact ? "mt-0.5 text-[11px]" : "mt-1 text-[13px]"}`}>
                 {details?.description || (loading ? "" : "No description")}
               </p>
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <span className="rounded-full bg-[#E0F2FE] px-2.5 py-1 text-[12px] font-semibold text-[#3B82F6]">● Group</span>
-                <span className="rounded-full bg-[#FFF7E8] px-2.5 py-1 text-[12px] font-semibold text-[#B45309]">
+              <div className={`flex flex-wrap items-center gap-1.5 ${compact ? "mt-0.5" : "mt-2"}`}>
+                <span className="px-2.5 py-1 text-[12px] font-semibold text-[#3B82F6]">● Group</span>
+                <span className="px-2.5 py-1 text-[12px] font-semibold text-[#B45309]">
                   {sendAccess === "ADMIN_ONLY" ? "🔒 Admins only" : "Everyone"}
                 </span>
                 {details?.roomCode && <span className="text-[12px] text-[#98A2B3]">#{details.roomCode}</span>}
-                {details && (
+                {/* {details && (
                   <span className={`text-[12px] font-medium ${canUpdate ? "text-[#2F7A5C]" : "text-[#667085]"}`}>
                     {canUpdate ? "Can edit" : "View only"}
                   </span>
-                )}
+                )} */}
               </div>
             </div>
-            <button type="button" onClick={onClose} aria-label="Close group details" className="self-start rounded-md p-2 text-[#667085] hover:bg-white/70">
-              <span aria-hidden="true">×</span>
+            <button type="button" onClick={onClose} aria-label="Close group details" className="self-start rounded-full p-2 text-[#667085] hover:text-[#000] focus:outline-none focus:ring-2 focus:ring-[#576CBC]">
+              <span aria-hidden="true" className="text-[20px]">
+                ×
+              </span>
             </button>
           </div>
         </header>
 
-        <nav className="mx-6 flex border-b border-[#E6EAF2]" aria-label="Group details tabs">
+        <nav className={`flex ${compact ? "mx-4" : "mx-6"}`} aria-label="Group details tabs">
           <button
             type="button"
             onClick={() => setActiveTab("details")}
-            className={`relative px-4 py-3 text-[14px] font-medium ${activeTab === "details" ? "text-[#576CBC]" : "text-[#667085]"}`}
+            className={`relative font-medium ${compact ? "px-3 py-2 text-[12px]" : "px-4 py-3 text-[14px]"} ${activeTab === "details" ? "text-[#576CBC]" : "text-[#667085]"}`}
           >
             Details
             {activeTab === "details" && <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[#576CBC]" />}
@@ -721,46 +752,46 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
           <button
             type="button"
             onClick={() => setActiveTab("roles")}
-            className={`relative px-4 py-3 text-[14px] font-medium ${activeTab === "roles" ? "text-[#576CBC]" : "text-[#667085]"}`}
+            className={`relative font-medium ${compact ? "px-3 py-2 text-[12px]" : "px-4 py-3 text-[14px]"} ${activeTab === "roles" ? "text-[#576CBC]" : "text-[#667085]"}`}
           >
             Roles ({rolesLoading ? "…" : tenantRoles.length})
             {activeTab === "roles" && <span className="absolute inset-x-0 bottom-0 h-0.5 bg-[#576CBC]" />}
           </button>
         </nav>
 
-        <div className="min-h-[220px] flex-1 overflow-y-auto px-6 py-5">
+        <div className={`flex-1 overflow-y-auto ${compact ? "min-h-[140px] px-4 py-3" : "min-h-[220px] px-6 py-5"}`}>
           {loading ? (
             <p className="py-12 text-center text-sm text-[#667085]">Loading group details...</p>
           ) : error ? (
             <p role="alert" className="py-8 text-center text-sm text-red-600">{error}</p>
           ) : activeTab === "details" ? (
-            <div className="space-y-5">
-              <label className="block text-[14px] font-medium text-[#101B41]">
-                Group Name
+            <div className={compact ? "space-y-3" : "space-y-5"}>
+              <label className={`block font-medium text-[#101B41] ${compact ? "text-[12px]" : "text-[14px]"}`}>
+                Group Name :
                 <input
                   value={groupName}
                   onChange={(event) => setGroupName(event.target.value)}
                   disabled={!canUpdate}
-                  className="mt-2 h-[52px] w-full rounded-[7px] border border-[#D0D5DD] px-4 text-[14px] font-normal outline-none focus:border-[#576CBC] disabled:cursor-not-allowed disabled:bg-gray-50"
+                  className={`w-full rounded-[7px] border border-[#D0D5DD] font-normal outline-none focus:border-[#576CBC] disabled:cursor-not-allowed disabled:bg-gray-50 ${compact ? "h-8 px-2.5 text-[11px]" : "h-[52px] px-3 text-[13px]"}`}
                 />
               </label>
-              <label className="block text-[14px] font-medium text-[#101B41]">
+              <label className={`block font-medium text-[#101B41] ${compact ? "text-[12px]" : "text-[14px]"}`}>
                 Description
                 <textarea
                   value={description}
                   onChange={(event) => setDescription(event.target.value)}
                   disabled={!canUpdate}
-                  rows={3}
+                  rows={compact ? 2 : 3}
                   placeholder="Enter group description"
-                  className="mt-2 w-full resize-none rounded-[7px] border border-[#D0D5DD] px-4 py-3 text-[14px] font-normal outline-none focus:border-[#576CBC] disabled:cursor-not-allowed disabled:bg-gray-50"
+                  className={`mt-1.5 w-full resize-none rounded-[7px] border border-[#D0D5DD] font-normal outline-none focus:border-[#576CBC] disabled:cursor-not-allowed disabled:bg-gray-50 ${compact ? "px-2.5 py-1.5 text-[11px]" : "mt-2 px-4 py-2 text-[13px]"}`}
                 />
               </label>
-              <fieldset className="rounded-[9px] border border-[#E6EAF2] p-5">
-                <legend className="px-1 text-[14px] font-semibold text-[#101B41]">Group Settings</legend>
-                <p className="mb-4 text-[13px] text-[#667085]">Who can send messages</p>
+              <fieldset className={`rounded-[9px] border border-[#E6EAF2] ${compact ? "p-3" : "p-5"}`}>
+                <legend className={`px-1 font-medium text-[#101B41] ${compact ? "text-[12px]" : "text-[14px]"}`}>Group Settings</legend>
+                <p className={`text-[#667085] ${compact ? "mb-2 text-[11px]" : "mb-4 text-[13px]"}`}>Who can send messages</p>
                 <div className="flex flex-wrap gap-x-8 gap-y-3">
                   {(["EVERYONE", "ADMIN_ONLY"] as const).map((option) => (
-                    <label key={option} className={`flex items-center gap-2 text-[14px] text-[#101B41] ${canUpdate ? "cursor-pointer" : "cursor-not-allowed opacity-60"}`}>
+                    <label key={option} className={`flex items-center gap-2 text-[#101B41] ${compact ? "text-[11px]" : "text-[12px]"} ${canUpdate ? "cursor-pointer" : "cursor-not-allowed opacity-60"}`}>
                       <input
                         type="radio"
                         name="group-send-access"
@@ -768,7 +799,7 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
                         checked={sendAccess === option}
                         onChange={() => setSendAccess(option)}
                         disabled={!canUpdate}
-                        className="h-[18px] w-[18px] accent-[#576CBC]"
+                        className="h-[14px] w-[14px] accent-[#576CBC]"
                       />
                       {option === "EVERYONE" ? "Everyone" : "Admins only"}
                     </label>
@@ -776,44 +807,66 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
                 </div>
               </fieldset>
 
-              <section className="rounded-[8px] border border-[#F5D0D0] bg-[#FFF8F8] p-5">
-                <h3 className="mb-1 text-[14px] font-bold text-[#D14343]">Delete Group</h3>
-                <p className="mb-4 text-[14px] text-[#8C919C]">
-                  Once deleted, this group and all messages will be permanently removed.
-                </p>
-                {!showDeleteConfirm ? (
-                  <button
-                    type="button"
-                    disabled={!canUpdate || deleting}
-                    onClick={() => {
-                      setDeleteError(null);
-                      setShowDeleteConfirm(true);
-                    }}
-                    className="h-[56px] rounded-[9px] border border-[#D14343] px-6 text-[16px] font-semibold text-[#D14343] hover:bg-red-50 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Delete Group
-                  </button>
-                ) : (
-                  <div className="flex flex-wrap items-center gap-3">
-                    <button
-                      type="button"
-                      disabled={deleting}
-                      onClick={() => setShowDeleteConfirm(false)}
-                      className="h-[48px] rounded-[8px] border border-[#D0D5DD] bg-white px-5 text-[14px] font-semibold text-[#344054] disabled:cursor-not-allowed disabled:opacity-50"
-                    >
-                      Cancel
-                    </button>
+              <section className={`overflow-hidden rounded-xl border border-[#F2C9C6] bg-white shadow-sm`}>
+                <div className={`flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between ${compact ? "p-3" : "p-4"}`}>
+                  <div className="flex min-w-0 items-start gap-3">
+                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#FFF1F0] text-[#C93636] ring-1 ring-inset ring-[#FBE2E0]">
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" className="h-[17px] w-[17px]" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M3 6h18" />
+                        <path d="M8 6V4h8v2" />
+                        <path d="m19 6-1 14H6L5 6" />
+                        <path d="M10 11v5M14 11v5" />
+                      </svg>
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <h3 className="mt-0.5 text-[13px] font-semibold text-[#252B3A]">
+                        {showDeleteConfirm ? "Confirm group deletion" : "Delete this group"}
+                      </h3>
+                      <p className="mt-1 max-w-[390px] text-[11px] leading-relaxed text-[#777D89]">
+                        {showDeleteConfirm
+                          ? "This will permanently remove the group and all its messages."
+                          : "Permanently remove this group and its messages. This cannot be undone."}
+                      </p>
+                    </div>
+                  </div>
+                  {!showDeleteConfirm ? (
                     <button
                       type="button"
                       disabled={!canUpdate || deleting}
-                      onClick={deleteGroup}
-                      className="h-[48px] rounded-[8px] bg-[#D14343] px-5 text-[14px] font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50"
+                      onClick={() => {
+                        setDeleteError(null);
+                        setShowDeleteConfirm(true);
+                      }}
+                      className={`shrink-0 rounded-lg border border-[#E6A6A1] bg-white font-semibold text-[#B42318] transition-colors hover:border-[#C93636] hover:bg-[#FFF5F4] focus:outline-none focus:ring-2 focus:ring-red-200 focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-50 ${compact ? "h-8 px-3 text-[11px]" : "h-9 px-4 text-[12px]"}`}
                     >
-                      {deleting ? "Deleting..." : "Yes, Delete Group"}
+                      Delete group
                     </button>
-                  </div>
+                  ) : (
+                    <div className="flex shrink-0 items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={deleting}
+                        onClick={() => setShowDeleteConfirm(false)}
+                        className={`rounded-lg border border-[#E4E7EC] bg-white font-medium text-[#475467] transition-colors hover:bg-[#F9FAFB] disabled:cursor-not-allowed disabled:opacity-50 ${compact ? "h-8 px-3 text-[11px]" : "h-9 px-4 text-[12px]"}`}
+                      >
+                        Cancel
+                      </button>
+                      <button
+                        type="button"
+                        disabled={!canUpdate || deleting}
+                        onClick={deleteGroup}
+                        className={`rounded-lg bg-[#B42318] font-semibold text-white shadow-sm transition-colors hover:bg-[#912018] disabled:cursor-not-allowed disabled:opacity-50 ${compact ? "h-8 px-3 text-[11px]" : "h-9 px-4 text-[12px]"}`}
+                      >
+                        {deleting ? "Deleting..." : "Confirm delete"}
+                      </button>
+                    </div>
+                  )}
+                </div>
+                {deleteError && (
+                  <p role="alert" className="border-t border-red-100 bg-[#FFF5F4] px-4 py-2 text-[11px] text-[#B42318]">
+                    {deleteError}
+                  </p>
                 )}
-                {deleteError && <p role="alert" className="mt-3 text-[13px] text-red-600">{deleteError}</p>}
               </section>
             </div>
           ) : (
@@ -824,7 +877,7 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
                   value={roleSearch}
                   onChange={(event) => setRoleSearch(event.target.value)}
                   placeholder="Search roles..."
-                  className="mb-3 h-10 w-full rounded-md border border-[#D0D5DD] px-3 text-[13px] outline-none focus:border-[#576CBC]"
+                  className={`mb-3 w-full rounded-md border border-[#D0D5DD] outline-none focus:border-[#576CBC] ${compact ? "h-8 px-2.5 text-[11px]" : "h-10 px-3 text-[13px]"}`}
                 />
                 {rolesLoading ? (
                   <p className="px-2 py-3 text-[12px] text-[#98A2B3]">Loading roles...</p>
@@ -836,7 +889,7 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
                       key={role}
                       type="button"
                       onClick={() => setSelectedRole(role)}
-                      className={`mb-1 w-full rounded-md px-3 py-2 text-left text-[13px] ${
+                      className={`mb-1 w-full rounded-md px-3 text-left ${compact ? "py-1.5 text-[10px]" : "py-2 text-[12px]"} ${
                         selectedRole === role
                           ? "bg-[#EEF2FB] font-semibold text-[#576CBC]"
                           : "text-[#667085] hover:bg-[#F8F9FC]"
@@ -853,9 +906,9 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
               </aside>
               <div className="min-w-0 flex-1 space-y-2">
                 <div className="mb-3 flex items-center justify-between gap-2">
-                  <h3 className="truncate text-[14px] font-semibold text-[#101B41]">{selectedRole || "Members"}</h3>
+                  <h3 className={`truncate font-semibold text-[#101B41] ${compact ? "text-[11px]" : "text-[14px]"}`}>{selectedRole || "Members"}</h3>
                   {!usersLoading && !usersError && (
-                    <span className="shrink-0 rounded-full bg-[#E6F0EC] px-2 py-1 text-[11px] font-semibold text-[#2F7A5C]">
+                    <span className="shrink-0 rounded-md bg-[#E6F0EC] px-2 py-1 text-[11px] font-semibold text-[#2F7A5C]">
                       {selectedRoleMemberCount} member{selectedRoleMemberCount === 1 ? "" : "s"}
                     </span>
                   )}
@@ -875,14 +928,14 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
                         onChange={(event) => {
                           stageMemberSelection(user, event.currentTarget.checked);
                         }}
-                        className="h-4 w-4 shrink-0 accent-[#576CBC] disabled:cursor-not-allowed"
+                        className="h-3 w-3 shrink-0 accent-[#576CBC] disabled:cursor-not-allowed"
                       />
                       <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#EEF2FB] font-semibold text-[#576CBC]">
                         {user.name.charAt(0).toUpperCase()}
                       </span>
                       <div className="min-w-0 flex-1">
-                        <p className="truncate text-[14px] font-medium text-[#101B41]">{user.name}</p>
-                        <p className="text-[12px] text-[#98A2B3]">{user.role}</p>
+                        <p className={`truncate font-medium text-[#101B41] ${compact ? "text-[12px]" : "text-[14px]"}`}>{user.name}</p>
+                        <p className={`text-[#98A2B3] ${compact ? "text-[9px]" : "text-[12px]"}`}>{user.role}</p>
                       </div>
                       {user.course && (
                         <span className="max-w-[120px] truncate rounded bg-[#E0F2FE] px-2 py-1 text-[11px] font-semibold text-[#3B82F6]">
@@ -925,15 +978,15 @@ const UserGroupDetails = ({ roomId, source, onClose, onDeleteGroup }: UserGroupD
           {saveError && <p role="alert" className="mt-4 text-[13px] text-red-600">{saveError}</p>}
         </div>
 
-        <footer className="flex justify-end gap-3 border-t border-[#F0F1F4] bg-white px-6 py-4">
-          <button type="button" onClick={onClose} className="h-[50px] rounded-[7px] border border-[#576CBC] px-7 text-[14px] font-semibold text-[#576CBC] hover:bg-blue-50">
+        <footer className={`flex justify-end gap-3 border-t border-[#F0F1F4] bg-white ${compact ? "px-4 py-2.5" : "px-6 py-4"}`}>
+          <button type="button" onClick={onClose} className={`rounded-[7px] border border-[#576CBC] font-semibold text-[#576CBC] hover:bg-blue-50 ${compact ? "h-9 px-4 text-[12px]" : "h-[50px] px-7 text-[14px]"}`}>
             Cancel
           </button>
           <button
             type="button"
             onClick={saveChanges}
             disabled={!canUpdate || loading || saving || Boolean(error)}
-            className="h-[50px] rounded-[7px] bg-[#576CBC] px-7 text-[14px] font-semibold text-white hover:bg-[#4659a3] disabled:cursor-not-allowed disabled:opacity-50"
+            className={`rounded-[7px] bg-[#576CBC] font-semibold text-white hover:bg-[#4659a3] disabled:cursor-not-allowed disabled:opacity-50 ${compact ? "h-9 px-4 text-[12px]" : "h-[50px] px-7 text-[14px]"}`}
           >
             {saving ? "Saving..." : "Done"}
           </button>

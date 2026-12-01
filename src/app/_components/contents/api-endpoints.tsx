@@ -11,6 +11,8 @@ export const AppApiEndpoints = {
 
   TENANTACCESS: {
     GET_ACCESS: (tenantId: string) => `/tenant-portal/${tenantId}/access`,
+    GET_USERS_BY_ROLE: (tenantId: string, role: string) =>
+      `/tenant/${encodeURIComponent(tenantId)}/users?role=${encodeURIComponent(role)}`,
   },
 
   USER: {
@@ -289,7 +291,20 @@ export const AppApiEndpoints = {
     GET_TENANTS_BY_PLAN: (planId: string) =>
       `/api/tenant-subscriptions/tenantsbyplan/${planId}`,
     ROOM: "/chat-room",
+    USER_ROOM: "/user/chat-room",
+    USER_ROOM_BY_ID: (roomId: string) => `/user/chat-room/${encodeURIComponent(roomId)}`,
+    USER_ROOM_LIST: (userId: string, filter: string) =>
+      `/user/chat-room/${encodeURIComponent(userId)}?filter=${encodeURIComponent(filter)}`,
     ROOM_BY_ID: (roomId: string) => `/chat-room/${roomId}`,
+    USER_MESSAGE: (source: string) => `/user/chat/${source}/message`,
+    USER_SEEN: (source: string) => `/user/chat/${source}/seen`,
+    USER_CLEAR: (source: string) => `/user/chat/${source}/clear`,
+    USER_MESSAGE_SEEN_USERS: (source: string, messageId: string, userId: string) =>
+      `/user/chat/${source}/message/${encodeURIComponent(messageId)}/seen/${encodeURIComponent(userId)}`,
+    USER_DELETE_MESSAGE_FOR_EVERYONE: (source: string, messageId: string, userId: string) =>
+      `/user/chat/${source}/message/${encodeURIComponent(messageId)}/everyone/${encodeURIComponent(userId)}`,
+    USER_ROOM_MESSAGES: (source: string, roomId: string, userId: string, limit: number) =>
+      `/user/chat/${source}/${encodeURIComponent(roomId)}/messages?userId=${encodeURIComponent(userId)}&page=1&limit=${limit}`,
     GET_GROUP_DETAILS_SUPERADMIN :(roomId: string) =>
       `/chat/groups/${roomId}`,
     GET_GROUP_DETAILS: (source: string, roomId: string) =>

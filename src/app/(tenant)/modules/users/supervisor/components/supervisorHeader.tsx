@@ -29,6 +29,7 @@ type Props = {
   readonly currentSection: string;
   readonly showBackButton?: boolean;
   readonly showBackPath?: string;
+  readonly onRaiseTicket?: () => void;
 };
 
 export interface Student {
@@ -69,6 +70,7 @@ export default function SupervisorHeader({
   currentSection,
   showBackButton = false,
   showBackPath = "",
+  onRaiseTicket,
 }: Props) {
   const theme: any = useTheme();
   const darkMode = theme?.darkMode ?? false;
@@ -276,7 +278,7 @@ const fetchNotifications = async (token: string) => {
   }, []);
 
   const handleLogOut = () => {
-    router.push("/modules/users/supervisor/ui/sign");
+    router.push("/modules/users/supervisor/ui/login");
   };
 
   const handleAttendanceToggle = (status: "checked-in" | "checked-out") => {
@@ -343,6 +345,17 @@ const fetchNotifications = async (token: string) => {
   };
 
   const renderButton = () => {
+    if (currentSection === "Tickets" && onRaiseTicket) {
+      return (
+        <button
+          type="button"
+          onClick={onRaiseTicket}
+          className="rounded-lg bg-[#576CBC] px-4 py-2 text-sm text-white transition-colors hover:bg-[#4659a3]"
+        >
+          Raise Ticket
+        </button>
+      );
+    }
     if (currentSection === "Dashboard") {
       return (
         <button
