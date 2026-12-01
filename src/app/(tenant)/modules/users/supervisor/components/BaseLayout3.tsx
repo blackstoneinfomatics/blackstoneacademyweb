@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname} from "next/navigation";
 import { RiDashboardFill } from "react-icons/ri";
-import { MdContactSupport, MdAssignment, MdConfirmationNumber } from "react-icons/md";
+import { MdContactSupport, MdAssignment, MdPayments, MdConfirmationNumber } from "react-icons/md";
 import { IoPeopleSharp } from "react-icons/io5";
 import { FaBookOpenReader } from "react-icons/fa6";
 import { LuMessagesSquare } from "react-icons/lu";
@@ -35,6 +35,11 @@ const SidebarItems = [
     name: 'Teachers',
     href: '/modules/users/supervisor/ui/teachers',
     icon: FaBookOpenReader,
+  },
+  {
+    name: 'Salary and Wages',
+    href: '/modules/users/supervisor/ui/salarywages',
+    icon: MdPayments,
   },
   {
     name: 'Messages',

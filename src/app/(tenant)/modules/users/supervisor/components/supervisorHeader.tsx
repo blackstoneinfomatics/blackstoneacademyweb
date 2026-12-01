@@ -29,6 +29,7 @@ type Props = {
   readonly currentSection: string;
   readonly showBackButton?: boolean;
   readonly showBackPath?: string;
+  readonly onUpdateSalary?: () => void;
   readonly onRaiseTicket?: () => void;
 };
 
@@ -70,6 +71,7 @@ export default function SupervisorHeader({
   currentSection,
   showBackButton = false,
   showBackPath = "",
+  onUpdateSalary,
   onRaiseTicket,
 }: Props) {
   const theme: any = useTheme();
@@ -419,6 +421,17 @@ const fetchNotifications = async (token: string) => {
             Scheduled Classes
           </button> */}
         </div>
+      );
+    }
+    if (currentSection === "Salary and Wages") {
+      return (
+        <button
+          type="button"
+          onClick={onUpdateSalary}
+          className="bg-[#576CBC] hover:bg-[#4459A9] text-white text-xs px-4 py-2 rounded-lg"
+        >
+          Update Salary
+        </button>
       );
     }
     return null;
