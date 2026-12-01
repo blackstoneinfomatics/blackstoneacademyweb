@@ -54,7 +54,7 @@ export function AttendanceStatusLegend() {
   return (
     <div className="flex flex-nowrap items-center gap-x-3 whitespace-nowrap">
       {legendItems.map(({ mark, label }) => (
-        <span key={mark} className="flex items-center gap-1.5 text-[10px] text-[#35415f] dark:text-gray-300">
+        <span key={mark} className="flex items-center gap-1.5 text-xs text-[#35415f] dark:text-gray-300">
           <span className={`flex h-4 w-4 items-center justify-center rounded ${markStyles[mark]} text-[9px] font-semibold`}>
             {mark === "Off" ? "—" : mark}
           </span>
@@ -199,7 +199,7 @@ export default function WeeklyAttendance({
       </div>
 
       <div className="hidden lg:block">
-        <table className="w-full table-fixed border-collapse text-left text-[12px] xl:text-[11px]">
+        <table className="w-full table-fixed border-collapse text-left text-xs">
           <colgroup>
             <col className="w-[13%]" />
             <col className="w-[11%]" />
@@ -210,11 +210,11 @@ export default function WeeklyAttendance({
             <col className="w-[5%]" />
           </colgroup>
           <thead>
-            <tr className="h-9 bg-[#4D6992] text-white">
-              <th className="truncate px-2 font-medium">Teacher Name</th>
-              <th className="truncate px-2 font-medium">Employment Type</th>
-              <th className="truncate px-2 font-medium">Class Type</th>
-              <th className="truncate px-2 font-medium">Subject</th>
+            <tr className="h-11 bg-[#4D6992] text-white">
+              <th className="truncate px-3 font-medium">Teacher Name</th>
+              <th className="truncate px-3 font-medium">Employment Type</th>
+              <th className="truncate px-3 font-medium">Class Type</th>
+              <th className="truncate px-3 font-medium">Subject</th>
               {weekDates.map((date) => (
                 <th key={date.toISOString()} className="whitespace-nowrap px-0.5 text-center font-medium">
                   {new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(date)}{" "}
@@ -232,25 +232,25 @@ export default function WeeklyAttendance({
               return (
                 <tr
                   key={record.id}
-                  className={`h-10 text-[#17213b] dark:text-gray-200 ${
+                  className={`h-[50px] text-[#17213b] dark:text-gray-200 ${
                     rowIndex % 2 === 0
                       ? "bg-white dark:bg-[#222]"
                       : "bg-[#f7f7f7] dark:bg-[#292929]"
                   }`}
                 >
-                  <td className="truncate whitespace-nowrap px-2">
+                  <td className="truncate whitespace-nowrap px-3">
                     <div className="flex items-center gap-2">
-                      <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-blue-100 text-[8px] font-medium text-blue-600">
+                      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-blue-100 text-[11px] font-medium text-blue-600">
                         {record.initials}
                       </span>
                       <span className="truncate">{record.name}</span>
                     </div>
                   </td>
-                  <td className="truncate whitespace-nowrap px-2">{record.employmentType}</td>
-                  <td className={`truncate whitespace-nowrap px-2 font-medium ${record.classType === "Online" ? "text-[#536CBC]" : "text-[#00A846]"}`}>
+                  <td className="truncate whitespace-nowrap px-3">{record.employmentType}</td>
+                  <td className={`truncate whitespace-nowrap px-3 font-medium ${record.classType === "Online" ? "text-[#536CBC]" : "text-[#00A846]"}`}>
                     {record.classType}
                   </td>
-                  <td className="truncate whitespace-nowrap px-2">{record.subject}</td>
+                  <td className="truncate whitespace-nowrap px-3">{record.subject}</td>
                   {marks.map((mark, index) => (
                     <td key={`${record.id}-${index}`} className="px-0.5 text-center">
                       <span className={`mx-auto flex h-6 w-6 items-center justify-center rounded-md text-[10px] font-medium ${markStyles[mark]}`}>

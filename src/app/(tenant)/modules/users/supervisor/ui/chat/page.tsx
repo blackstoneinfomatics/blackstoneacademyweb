@@ -20,6 +20,7 @@ const ROOM_LIST_URL = (userId: string, filter: ConversationFilter) =>
 const ROOM_MESSAGES_URL = (roomId: string, userId: string) =>
   `${API_BASE}${AppApiEndpoints.CHAT.USER_ROOM_MESSAGES("TENANT", roomId, userId, 50)}`;
 const SEND_MESSAGE_URL = `${API_BASE}${AppApiEndpoints.CHAT.USER_MESSAGE("TENANT")}`;
+console.log("[SupervisorChat] API_BASE:", SEND_MESSAGE_URL);
 const MARK_SEEN_URL = `${API_BASE}${AppApiEndpoints.CHAT.USER_SEEN("TENANT")}`;
 const CREATE_ROOM_URL = `${API_BASE}${AppApiEndpoints.CHAT.USER_ROOM}`;
 
@@ -134,24 +135,77 @@ const mapRoom = (
   };
 };
 
-const mapMessage = (item: Record<string, unknown>): ChatMessage => ({
-  id: String(item._id ?? item.messageId ?? `${item.senderId ?? "message"}-${item.createdAt ?? Date.now()}`),
-  senderId: String(item.senderId ?? ""),
-  senderName: String(item.senderName ?? "User"),
-  message: String(item.message ?? item.messages ?? ""),
-  createdAt: String(item.createdAt ?? item.timestamp ?? new Date().toISOString()),
-  isDeleted: item.isDeleted === true || item.deletedForEveryone === true,
-  deletedBy: typeof item.deletedBy === "string" ? item.deletedBy : undefined,
-  deletedByName: typeof item.deletedByName === "string" ? item.deletedByName : null,
-  replyTo: item.replyTo && typeof item.replyTo === "object"
+const mapMessage = (item: Record<string, unknown>): ChatMessage => {
+  const rawAttachments = item.attachments;
+  const attachmentValue = Array.isArray(rawAttachments)
+    ? rawAttachments[0]
+    : rawAttachments ?? property(item, "attachment");
+  const messageText = String(item.message ?? item.messages ?? "");
+  const attachment = typeof attachmentValue === "string"
     ? {
-      messageId: String((item.replyTo as Record<string, unknown>).messageId ?? ""),
-      message: String((item.replyTo as Record<string, unknown>).message ?? ""),
-      senderName: String((item.replyTo as Record<string, unknown>).senderName ?? ""),
-      senderId: String((item.replyTo as Record<string, unknown>).senderId ?? ""),
+      name: messageText || "Attachment",
+      size: 0,
+      type: "application/octet-stream",
+      url: attachmentValue,
     }
-    : undefined,
-});
+    : attachmentValue && typeof attachmentValue === "object"
+      ? attachmentValue as Record<string, unknown>
+      : undefined;
+  const replyTo = property(item, "replyTo");
+  const reply = replyTo && typeof replyTo === "object"
+    ? replyTo as Record<string, unknown>
+    : undefined;
+  const attachmentName = attachment
+    ? String(attachment.name ?? (messageText || "Attachment"))
+    : "";
+
+  return {
+    id: String(item._id ?? item.messageId ?? `${item.senderId ?? "message"}-${item.createdAt ?? Date.now()}`),
+    senderId: String(item.senderId ?? ""),
+    senderName: String(item.senderName ?? "User"),
+    message: attachment && messageText === attachmentName ? "" : messageText,
+    createdAt: String(item.createdAt ?? item.timestamp ?? new Date().toISOString()),
+    isDeleted: item.isDeleted === true || item.deletedForEveryone === true,
+    deletedBy: typeof item.deletedBy === "string" ? item.deletedBy : undefined,
+    deletedByName: typeof item.deletedByName === "string" ? item.deletedByName : null,
+    attachment: attachment
+      ? {
+        name: String(attachment.name ?? (messageText || "Attachment")),
+        size: typeof attachment.size === "number" ? attachment.size : 0,
+        type: String(attachment.type ?? "application/octet-stream"),
+        url: typeof attachment.url === "string"
+          ? attachment.url
+          : typeof attachment.fileId === "string"
+            ? attachment.fileId
+            : typeof attachment.id === "string"
+              ? attachment.id
+              : undefined,
+      }
+      : undefined,
+    replyTo: reply
+      ? {
+        messageId: String(reply.messageId ?? ""),
+        message: String(reply.message ?? ""),
+        senderName: String(reply.senderName ?? ""),
+        senderId: String(reply.senderId ?? ""),
+      }
+      : undefined,
+  };
+};
+
+const sortMessagesChronologically = (messages: ChatMessage[]) =>
+  messages
+    .map((message, index) => ({
+      message,
+      index,
+      timestamp: new Date(message.createdAt).getTime(),
+    }))
+    .sort((a, b) => {
+      const aTime = Number.isFinite(a.timestamp) ? a.timestamp : Number.MAX_SAFE_INTEGER;
+      const bTime = Number.isFinite(b.timestamp) ? b.timestamp : Number.MAX_SAFE_INTEGER;
+      return aTime - bTime || a.index - b.index;
+    })
+    .map(({ message }) => message);
 
 const CLEARED_CHAT_KEY = "supervisorChat.clearedAt.";
 
@@ -293,13 +347,15 @@ export default function SupervisorChatPage() {
         ? groupedMessages
         : responseItems({ data: json?.data?.messages });
       const clearedAt = getChatClearedAt(room.id);
-      setMessages(rawMessages.map(mapMessage).filter((message) => {
+      const chronologicalMessages = sortMessagesChronologically(rawMessages.map(mapMessage));
+      const visibleMessages = chronologicalMessages.filter((message) => {
         if (!clearedAt) return true;
         const timestamp = new Date(message.createdAt).getTime();
         return Number.isFinite(timestamp) && timestamp > clearedAt;
-      }));
+      });
+      setMessages(visibleMessages);
       setError("");
-      const lastMessageId = rawMessages.at(-1)?._id ?? rawMessages.at(-1)?.messageId;
+      const lastMessageId = visibleMessages.at(-1)?.id;
       if (markSeen && lastMessageId) {
         const seenResponse = await fetch(MARK_SEEN_URL, {
           method: "POST",
@@ -565,26 +621,49 @@ export default function SupervisorChatPage() {
   const sendMessage = async (
     event: React.FormEvent,
     replyTo?: NonNullable<ChatMessage["replyTo"]>,
+    file?: File,
   ) => {
     event.preventDefault();
     const text = messageText.trim();
-    if (!selectedRoom || !selectedRoom.id || !text || sending) return;
+    if (!selectedRoom?.id || !userId || !userName.trim() || (!text && !file) || sending) return;
     setSending(true);
     try {
+      const messageType = file
+        ? file.type.startsWith("image/") ? "IMAGE" : "FILE"
+        : "TEXT";
+      const payload = {
+        roomId: selectedRoom.id,
+        senderId: userId,
+        senderName: userName,
+        senderRole: "TENANT",
+        messageType,
+        message: text || (file ? file.name : ""),
+        ...(replyTo ? { replyTo } : {}),
+      };
+      let requestBody: BodyInit;
+      const requestHeaders: HeadersInit = file
+        ? token ? { Authorization: `Bearer ${token}` } : {}
+        : authHeaders;
+      if (file) {
+        const formData = new FormData();
+        formData.append("roomId", payload.roomId);
+        formData.append("senderId", payload.senderId);
+        formData.append("senderName", payload.senderName);
+        formData.append("senderRole", payload.senderRole);
+        formData.append("messageType", payload.messageType);
+        formData.append("message", payload.message);
+        formData.append("attachments", file, file.name);
+        requestBody = formData;
+      } else {
+        requestBody = JSON.stringify(payload);
+      }
+
       const response = await fetch(SEND_MESSAGE_URL, {
         method: "POST",
-        headers: authHeaders,
-        body: JSON.stringify({
-          roomId: selectedRoom.id,
-          senderId: userId,
-          senderName: userName,
-          senderRole: "TENANT",
-          messageType: "TEXT",
-          message: text,
-          ...(replyTo ? { replyTo } : {}),
-        }),
+        headers: requestHeaders,
+        body: requestBody,
       });
-      const json = await response.json();
+      const json = await response.json().catch(() => null);
       if (!response.ok || json?.success === false) {
         throw new Error(json?.message || `Could not send message (HTTP ${response.status}).`);
       }

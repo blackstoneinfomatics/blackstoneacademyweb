@@ -50,7 +50,7 @@ export default function ConversationList({
   getRoleLabel,
 }: ConversationListProps) {
   return (
-    <aside className={`w-full md:w-[340px] md:flex-none h-full bg-white dark:bg-[#343434] rounded-lg shadow-[0_6.36px_19.09px_0_rgba(153,153,153,0.15)] flex flex-col overflow-hidden ${selectedRoom ? "hidden md:flex" : "flex"}`}>
+    <aside className={`w-full md:w-[340px] md:flex-none h-full bg-white dark:bg-[#343434] rounded-lg  flex flex-col overflow-hidden ${selectedRoom ? "hidden md:flex" : "flex"}`}>
       <div className="p-3 flex-shrink-0">
         <div className="mb-2 flex items-center gap-3 border-b border-[#EEEEEE] pb-2 dark:border-[#414141]">
           <div className="flex h-10 w-10 items-center justify-center rounded-md bg-[#E7EAF2] text-sm font-semibold text-[#153A66] dark:bg-[#414141] dark:text-white">
@@ -115,8 +115,46 @@ export default function ConversationList({
         )}
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {roomsLoading && rooms.length === 0 && <p className="px-4 py-3 text-sm text-[#7B8190]">Loading conversations...</p>}
+      <div className="min-h-0 flex-1 overflow-y-scroll [scrollbar-width:thin] [scrollbar-color:#B8C2D8_transparent] [&::-webkit-scrollbar]:w-[6px] [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#C7D0E0] [&::-webkit-scrollbar-thumb:hover]:bg-[#8798C9] dark:[scrollbar-color:#59647D_transparent] dark:[&::-webkit-scrollbar-thumb]:bg-[#59647D] dark:[&::-webkit-scrollbar-thumb:hover]:bg-[#8494BD]">
+        {roomsLoading && rooms.length === 0 && (
+          <div role="status" aria-label="Loading conversations" className="px-3 py-3">
+            <div className="mb-3 flex items-center gap-2 rounded-lg border border-[#E8ECF5] bg-gradient-to-r from-[#F8FAFF] to-white px-3 py-2.5 dark:border-[#42464D] dark:from-[#30343B] dark:to-[#343434]">
+              <span className="relative flex h-5 w-5 items-center justify-center">
+                <span className="absolute h-5 w-5 animate-ping rounded-full bg-[#576CBC]/20" />
+                <span className="relative h-2.5 w-2.5 rounded-full bg-[#576CBC]" />
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-[11px] font-semibold text-[#35436D] dark:text-[#D8DDF0]">Getting your chats ready</p>
+                <p className="text-[10px] text-[#9299A8] dark:text-[#A5A8AF]">Syncing recent conversations…</p>
+              </div>
+              <span className="flex items-center gap-1" aria-hidden="true">
+                {[0, 1, 2].map((dot) => (
+                  <span
+                    key={dot}
+                    className="h-1 w-1 animate-pulse rounded-full bg-[#7E8FCB]"
+                    style={{ animationDelay: `${dot * 160}ms` }}
+                  />
+                ))}
+              </span>
+            </div>
+            <div className="space-y-1">
+              {[0, 1, 2, 3].map((row) => (
+                <div key={row} className="flex h-[64px] items-center gap-3 border-b border-[#F0F1F4] px-3 dark:border-[#3F3F3F]">
+                  <div className="h-9 w-9 flex-none animate-pulse rounded-md bg-[#E9ECF3] dark:bg-[#454545]" />
+                  <div className="min-w-0 flex-1 space-y-2">
+                    <div className="flex items-center gap-2">
+                      <div className={`h-3 animate-pulse rounded-full bg-[#E9ECF3] dark:bg-[#454545] ${row % 2 === 0 ? "w-24" : "w-32"}`} />
+                      <div className="h-3 w-10 animate-pulse rounded bg-[#F0F2F7] dark:bg-[#414141]" />
+                    </div>
+                    <div className={`h-2.5 animate-pulse rounded-full bg-[#F0F2F7] dark:bg-[#414141] ${row % 2 === 0 ? "w-36" : "w-28"}`} />
+                  </div>
+                  <div className="h-2 w-8 animate-pulse rounded-full bg-[#F0F2F7] dark:bg-[#414141]" />
+                </div>
+              ))}
+            </div>
+            <span className="sr-only">Loading conversations...</span>
+          </div>
+        )}
         {rooms.map((room) => (
           <button
             key={room.id}

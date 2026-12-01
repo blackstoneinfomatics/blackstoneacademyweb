@@ -759,7 +759,7 @@ const UserGroupDetails = ({
           </button>
         </nav>
 
-        <div className={`flex-1 overflow-y-auto ${compact ? "min-h-[140px] px-4 py-3" : "min-h-[220px] px-6 py-5"}`}>
+        <div className={`flex-1 overflow-y-auto [scrollbar-width:thin] [scrollbar-color:#B8C2D8_transparent] [&::-webkit-scrollbar]:w-[6px] [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#C7D0E0] [&::-webkit-scrollbar-thumb:hover]:bg-[#8798C9] dark:[scrollbar-color:#59647D_transparent] dark:[&::-webkit-scrollbar-thumb]:bg-[#59647D] dark:[&::-webkit-scrollbar-thumb:hover]:bg-[#8494BD] ${compact ? "min-h-[140px] px-4 py-3" : "min-h-[220px] px-6 py-5"}`}>
           {loading ? (
             <p className="py-12 text-center text-sm text-[#667085]">Loading group details...</p>
           ) : error ? (
@@ -904,7 +904,7 @@ const UserGroupDetails = ({
                   </p>
                 )}
               </aside>
-              <div className="min-w-0 flex-1 space-y-2">
+              <div className="min-w-0 flex-1 space-y-2 overflow-y-auto min-h-[192px] h-[215px] [scrollbar-width:thin] [scrollbar-color:#B8C2D8_transparent] [&::-webkit-scrollbar]:w-[6px] [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#C7D0E0] [&::-webkit-scrollbar-thumb:hover]:bg-[#8798C9] dark:[scrollbar-color:#59647D_transparent] dark:[&::-webkit-scrollbar-thumb]:bg-[#59647D] dark:[&::-webkit-scrollbar-thumb:hover]:bg-[#8494BD]">
                 <div className="mb-3 flex items-center justify-between gap-2">
                   <h3 className={`truncate font-semibold text-[#101B41] ${compact ? "text-[11px]" : "text-[14px]"}`}>{selectedRole || "Members"}</h3>
                   {!usersLoading && !usersError && (

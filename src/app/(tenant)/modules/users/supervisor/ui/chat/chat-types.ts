@@ -32,6 +32,12 @@ export type ChatMessage = {
   isDeleted: boolean;
   deletedBy?: string;
   deletedByName?: string | null;
+  attachment?: {
+    name: string;
+    size: number;
+    type: string;
+    url?: string;
+  };
   replyTo?: {
     messageId: string;
     message: string;

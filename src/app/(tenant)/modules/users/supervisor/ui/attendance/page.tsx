@@ -131,8 +131,8 @@ export default function AttendancePage() {
   return (
     <BaseLayout3>
       <SupervisorHeader currentSection="Attendance" />
-      <main className="min-h-screen bg-[#E7EAF6] px-2 pb-8 pt-2 dark:bg-[#252525] sm:px-4">
-        <section className="rounded-xl border-[10px] border-[#F2F3FA] bg-[#F2F3FA] p-2 dark:border-[#343434] dark:bg-[#1d1d1d] sm:p-3">
+      <main className="min-h-screen bg-[#E7EAF6] pt-2 dark:bg-[#252525]">
+        <section className="rounded-xl border-[10px] border-[#F2F3FA] bg-[#F2F3FA] dark:border-[#343434] dark:bg-[#1d1d1d] sm:p-0.5">
           <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
             <div className="flex min-w-0 flex-wrap items-center gap-2 sm:flex-nowrap sm:shrink-0">
               <div
@@ -303,7 +303,7 @@ export default function AttendancePage() {
                 {visibleRecords.map((record, index) => (
                   <tr
                     key={record.id}
-                    className={`h-[46px] text-[#17213b] dark:text-gray-200 ${
+                    className={`h-[50px] text-[#17213b] dark:text-gray-200 ${
                       index % 2 === 0
                         ? "bg-white dark:bg-[#222]"
                         : "bg-[#f7f7f7] dark:bg-[#292929]"

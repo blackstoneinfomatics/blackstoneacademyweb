@@ -2,6 +2,7 @@
 
 import type React from "react";
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import {
   FiArrowLeft,
   FiCheck,
@@ -45,7 +46,7 @@ interface ChatPanelProps {
   onClearChat: () => Promise<void>;
   onDeleteChat: () => void;
   onDeleteMessage: (messageId: string) => Promise<void>;
-  onSend: (event: React.FormEvent, replyTo?: ReplyTarget) => Promise<void>;
+  onSend: (event: React.FormEvent, replyTo?: ReplyTarget, file?: File) => Promise<void>;
   getInitials: (name: string) => string;
   getRoleLabel: (role: string) => string;
   formatMessageTime: (date: string) => string;
@@ -53,6 +54,123 @@ interface ChatPanelProps {
 
 const messageSeenUsersUrl = (messageId: string, userId: string) =>
   `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.CHAT.USER_MESSAGE_SEEN_USERS("TENANT", messageId, userId)}`;
+
+const getAttachmentHref = (url: string) => {
+  if (/^(data|blob):/i.test(url)) return url;
+  if (/^https?:\/\//i.test(url)) return url;
+  if (url.startsWith("/")) return `${API_BASE}${url}`;
+  return `${API_BASE}${AppApiEndpoints.FILEUPLOAD.GET_UPLOAD}/${encodeURIComponent(url)}`;
+};
+
+const formatFileSize = (size: number) => {
+  if (size < 1024) return `${size} B`;
+  if (size < 1024 * 1024) return `${(size / 1024).toFixed(1)} KB`;
+  return `${(size / (1024 * 1024)).toFixed(1)} MB`;
+};
+
+const isImageAttachment = (attachment: ChatMessage["attachment"]) =>
+  Boolean(attachment && (
+    attachment.type.toLowerCase().startsWith("image/") ||
+    /\.(avif|bmp|gif|heic|heif|jpe?g|png|svg|tiff?|webp)$/i.test(attachment.name)
+  ));
+
+function ChatImageAttachment({
+  attachment,
+  authToken,
+  onOpen,
+  onFallback,
+}: {
+  attachment: NonNullable<ChatMessage["attachment"]>;
+  authToken: string;
+  onOpen: (src: string) => void;
+  onFallback: () => void;
+}) {
+  const [previewUrl, setPreviewUrl] = useState("");
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let objectUrl = "";
+    let cancelled = false;
+    const url = attachment.url;
+    if (!url) {
+      setFailed(true);
+      return;
+    }
+
+    if (/^(data|blob|https?:\/\/)/i.test(url)) {
+      setPreviewUrl(url);
+      setFailed(false);
+      return;
+    }
+
+    const loadImage = async () => {
+      try {
+        const response = await fetch(getAttachmentHref(url), {
+          credentials: "omit",
+          headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+        });
+        if (!response.ok) {
+          throw new Error(`Could not load image preview (HTTP ${response.status}).`);
+        }
+        objectUrl = URL.createObjectURL(await response.blob());
+        if (!cancelled) {
+          setPreviewUrl(objectUrl);
+          setFailed(false);
+        }
+      } catch (error) {
+        if (cancelled) return;
+        console.error("[SupervisorChat] Could not load image preview", error);
+        setFailed(true);
+      }
+    };
+
+    void loadImage();
+    return () => {
+      cancelled = true;
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [attachment.url, authToken]);
+
+  if (failed) {
+    return (
+      <button
+        type="button"
+        onClick={onFallback}
+        className="mt-1 flex max-w-[260px] items-center gap-2 px-1 py-1 text-left text-[11px] text-[#3B496D] hover:underline dark:text-[#C7D0EF]"
+      >
+        <GrAttachment size={13} className="shrink-0" />
+        <span className="min-w-0 flex-1 truncate">{attachment.name}</span>
+        {attachment.size > 0 && <span className="shrink-0 opacity-70">{formatFileSize(attachment.size)}</span>}
+      </button>
+    );
+  }
+
+  return (
+    <div className="mt-1 w-[min(260px,65vw)]">
+      {previewUrl ? (
+        <button
+          type="button"
+          onClick={() => onOpen(previewUrl)}
+          aria-label={`Preview image ${attachment.name}`}
+          className="block w-full cursor-zoom-in rounded-lg focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#576CBC]"
+        >
+          <Image
+            src={previewUrl}
+            alt={attachment.name}
+            width={520}
+            height={440}
+            unoptimized
+            className="max-h-[220px] w-full rounded-lg object-contain"
+          />
+        </button>
+      ) : (
+        <div className="flex h-[150px] items-end p-3">
+          <div className="h-2 w-2/3 animate-pulse rounded-full bg-[#D9DEEA] dark:bg-[#454A55]" />
+        </div>
+      )}
+    </div>
+  );
+}
 
 const getSeenUsers = (result: unknown): SeenUser[] => {
   const data = result && typeof result === "object" && "data" in result
@@ -318,7 +436,10 @@ export default function ChatPanel({
   const [deletingMessageId, setDeletingMessageId] = useState<string | null>(null);
   const [actionError, setActionError] = useState("");
   const [groupMemberCount, setGroupMemberCount] = useState<number | null>(null);
+  const [lightboxImage, setLightboxImage] = useState<{ src: string; name: string } | null>(null);
   const roomMenuRef = useRef<HTMLDivElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [selectedFile, setSelectedFile] = useState<File | null>(null);
 
   useEffect(() => {
     if (!selectedRoom?.isGroup) {
@@ -424,7 +545,17 @@ export default function ChatPanel({
     setReplyTo(null);
     setActionError("");
     setShowRoomMenu(false);
+    setLightboxImage(null);
   }, [selectedRoom?.id]);
+
+  useEffect(() => {
+    if (!lightboxImage) return;
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setLightboxImage(null);
+    };
+    document.addEventListener("keydown", closeOnEscape);
+    return () => document.removeEventListener("keydown", closeOnEscape);
+  }, [lightboxImage]);
 
   useEffect(() => {
     const closeOnOutsideClick = (event: MouseEvent) => {
@@ -460,21 +591,75 @@ export default function ChatPanel({
     }
   };
 
+  const handleOpenAttachment = async (
+    attachmentUrl: string,
+  ) => {
+    if (/^(data|blob):/i.test(attachmentUrl) || /^https?:\/\//i.test(attachmentUrl)) {
+      window.open(attachmentUrl, "_blank", "noopener,noreferrer");
+      return;
+    }
+    setActionError("");
+    const popup = window.open("about:blank", "_blank");
+    if (!popup) {
+      setActionError("Allow pop-ups to open this attachment.");
+      return;
+    }
+
+    try {
+      const response = await fetch(getAttachmentHref(attachmentUrl), {
+        method: "GET",
+        credentials: "omit",
+        headers: authToken ? { Authorization: `Bearer ${authToken}` } : {},
+      });
+      if (!response.ok) {
+        const result = await response.json().catch(() => null);
+        throw new Error(result?.message || `Could not open attachment (HTTP ${response.status}).`);
+      }
+
+      const objectUrl = URL.createObjectURL(await response.blob());
+      popup.opener = null;
+      popup.location.replace(objectUrl);
+      window.setTimeout(() => URL.revokeObjectURL(objectUrl), 60_000);
+    } catch (attachmentError) {
+      popup.close();
+      const message = attachmentError instanceof Error
+        ? attachmentError.message
+        : "Could not open attachment.";
+      setActionError(message);
+      console.error("[SupervisorChat] Could not open attachment", attachmentError);
+    }
+  };
+
   const handleSend = (event: React.FormEvent) => {
     void onSend(event, replyTo ? {
       messageId: replyTo.id,
       message: replyTo.message,
       senderName: replyTo.senderName,
       senderId: replyTo.senderId,
-    } : undefined)
-      .then(() => setReplyTo(null))
+    } : undefined, selectedFile ?? undefined)
+      .then(() => {
+        setReplyTo(null);
+        setSelectedFile(null);
+        if (fileInputRef.current) fileInputRef.current.value = "";
+      })
       .catch((sendError: unknown) => {
         setActionError(sendError instanceof Error ? sendError.message : "Could not send message.");
       });
   };
 
+  useEffect(() => {
+    setSelectedFile(null);
+    setReplyTo(null);
+    setActionError("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  }, [selectedRoom?.id]);
+
+  useEffect(() => {
+    messagesEndRef.current?.scrollIntoView({ block: "end" });
+  }, [messages, messagesLoading, messagesEndRef]);
+
   return (
-    <section className="flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-white shadow-[0_6.36px_19.09px_0_rgba(153,153,153,0.15)] dark:bg-[#343434]">
+    <section className="flex h-full min-w-0 flex-1 flex-col overflow-hidden rounded-lg bg-white dark:bg-[#343434]">
       {selectedRoom ? (
         <>
           <div className="flex h-[58px] flex-shrink-0 items-center justify-between border-b border-[#EEEEEE] px-4 dark:border-[#3F3F3F]">
@@ -561,14 +746,20 @@ export default function ChatPanel({
                         ? "You deleted this message"
                         : `Deleted by ${message.deletedByName || message.senderName || "Unknown"}`;
                       const isDeleting = deletingMessageId === message.id;
+                      const imageOnlyMessage = !message.isDeleted &&
+                        Boolean(message.attachment && isImageAttachment(message.attachment)) &&
+                        !message.message &&
+                        !message.replyTo;
                       return (
                         <div key={message.id} className={`flex ${isMine ? "justify-end" : "justify-start"}`}>
                           <div className="group relative max-w-[65%]">
-                            <div className={`inline-block rounded-2xl px-3 py-2 ${message.isDeleted
+                            <div className={`inline-block ${imageOnlyMessage
+                              ? ""
+                              : `rounded-2xl px-3 py-2 ${message.isDeleted
                               ? "rounded-bl-md rounded-br-md border border-dashed border-[#D5D9E2] bg-transparent dark:border-[#555]"
                               : isMine
                                 ? "rounded-br-md bg-[#576CBC] text-white"
-                                : "rounded-bl-md border border-[#EEEEEE] bg-white text-[#252B3A] dark:border-[#333] dark:bg-[#242424] dark:text-[#E2E2E2]"}`}>
+                                : "rounded-bl-md border border-[#EEEEEE] bg-white text-[#252B3A] dark:border-[#333] dark:bg-[#242424] dark:text-[#E2E2E2]"}`}`}>
                               {message.replyTo && !message.isDeleted && (
                                 <div className={`mb-1.5 rounded-md border-l-2 px-2 py-1 text-[10px] ${isMine
                                   ? "border-white/50 bg-white/10 text-white/90"
@@ -583,11 +774,51 @@ export default function ChatPanel({
                                   {deletedLabel}
                                 </p>
                               ) : (
-                                <p className="whitespace-pre-wrap break-words text-[12px] leading-[18px]">{message.message}</p>
+                                <>
+                                  {message.message && (
+                                    <p className="whitespace-pre-wrap break-words text-[12px] leading-[18px]">{message.message}</p>
+                                  )}
+                                  {message.attachment && (
+                                    isImageAttachment(message.attachment) ? (
+                                      <ChatImageAttachment
+                                        attachment={message.attachment}
+                                        authToken={authToken}
+                                        onOpen={(src) => setLightboxImage({ src, name: message.attachment?.name ?? "Image" })}
+                                        onFallback={() => {
+                                          if (message.attachment?.url) void handleOpenAttachment(message.attachment.url);
+                                        }}
+                                      />
+                                    ) : (
+                                      <a
+                                        href={message.attachment.url ? getAttachmentHref(message.attachment.url) : undefined}
+                                        target="_blank"
+                                        rel="noreferrer"
+                                        onClick={(event) => {
+                                          if (message.attachment?.url) {
+                                            event.preventDefault();
+                                            void handleOpenAttachment(message.attachment.url);
+                                          }
+                                        }}
+                                        aria-disabled={!message.attachment.url}
+                                        className={`mt-1 flex max-w-[260px] items-center gap-2 rounded-md px-2 py-1.5 text-[11px] ${isMine
+                                          ? "bg-white/15 text-white"
+                                          : "bg-[#F1F3F8] text-[#3B496D] dark:bg-[#30343B] dark:text-[#C7D0EF]"} ${message.attachment.url ? "hover:underline" : "cursor-default"}`}
+                                      >
+                                        <GrAttachment size={13} className="shrink-0" />
+                                        <span className="min-w-0 flex-1 truncate">{message.attachment.name}</span>
+                                        {message.attachment.size > 0 && (
+                                          <span className="shrink-0 opacity-70">{formatFileSize(message.attachment.size)}</span>
+                                        )}
+                                      </a>
+                                    )
+                                  )}
+                                </>
                               )}
                               {!message.isDeleted && (
                                 <div className="mt-1 flex items-center justify-end gap-1 text-[10px]">
-                                  <span className={`leading-none ${isMine ? "text-white/70" : "text-[#9B9FA8] dark:text-[#8a8a8a]"}`}>
+                                  <span className={`leading-none ${imageOnlyMessage
+                                    ? "text-[#9B9FA8] dark:text-[#8a8a8a]"
+                                    : isMine ? "text-white/70" : "text-[#9B9FA8] dark:text-[#8a8a8a]"}`}>
                                     {isDeleting ? "Deleting…" : formatMessageTime(message.createdAt)}
                                   </span>
                                   {isMine && (
@@ -622,6 +853,27 @@ export default function ChatPanel({
 
           <div className="flex-shrink-0 border-t border-[#EEEEEE] bg-white p-3 dark:border-[#3F3F3F] dark:bg-[#343434]">
             {actionError && <p role="alert" className="mb-2 text-[11px] text-red-500">{actionError}</p>}
+            {selectedFile && (
+              <div className={`mb-2 flex items-center gap-2 px-2.5 py-2 ${selectedFile.type.startsWith("image/")
+                ? ""
+                : "rounded-md border border-[#E5E8EF] bg-[#F8F9FC] dark:border-[#454545] dark:bg-[#2c2c2c]"}`}>
+                <GrAttachment size={13} className="shrink-0 text-[#576CBC]" />
+                <span className="min-w-0 flex-1 truncate text-[11px] text-[#333B4A] dark:text-[#E2E2E2]">{selectedFile.name}</span>
+                <span className="shrink-0 text-[10px] text-[#8C919C]">{formatFileSize(selectedFile.size)}</span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedFile(null);
+                    if (fileInputRef.current) fileInputRef.current.value = "";
+                  }}
+                  disabled={sending}
+                  aria-label="Remove attachment"
+                  className="rounded p-1 text-[#8C919C] hover:bg-[#ECEEF2] hover:text-[#3B4250] disabled:opacity-50 dark:hover:bg-[#414141] dark:hover:text-white"
+                >
+                  <FiX size={13} />
+                </button>
+              </div>
+            )}
             {replyTo && (
               <div className="mb-2 flex items-start justify-between gap-2 rounded-md border-l-2 border-[#576CBC] bg-[#F4F6FB] px-3 py-2 dark:bg-[#2c2c2c]">
                 <div className="min-w-0 flex-1">
@@ -634,24 +886,41 @@ export default function ChatPanel({
               </div>
             )}
             <form onSubmit={handleSend} className="flex items-center rounded-lg bg-gray-50 p-1 dark:bg-[#2c2c2c]">
-              <span className="ml-1 p-1.5 text-[#010E30] dark:text-white" aria-hidden="true">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                disabled={sending}
+                aria-label="Attach a file"
+                className="ml-1 rounded p-1.5 text-[#010E30] hover:bg-gray-200 disabled:cursor-not-allowed disabled:opacity-50 dark:text-white dark:hover:bg-[#414141]"
+              >
                 <GrAttachment size={14} />
-              </span>
+              </button>
+              <input
+                ref={fileInputRef}
+                type="file"
+                className="hidden"
+                onChange={(event) => {
+                  setSelectedFile(event.target.files?.[0] ?? null);
+                  setActionError("");
+                }}
+              />
               <input
                 type="text"
                 placeholder="Type a message"
                 className="flex-1 bg-transparent px-2 py-1.5 text-xs text-[#010E30] outline-none dark:text-white"
                 value={messageText}
                 onChange={(event) => setMessageText(event.target.value)}
+                disabled={sending}
               />
               <motion.button
                 type="submit"
                 whileHover={{ scale: 1.05 }}
                 whileTap={{ scale: 0.95 }}
-                disabled={!messageText.trim() || sending}
-                aria-label="Send message"
-                className={`flex items-center rounded-lg p-1.5 ${messageText.trim() && !sending ? "bg-[#576CBC] text-white" : "cursor-not-allowed bg-gray-200 text-gray-400 dark:bg-[#505050]"}`}
+                disabled={(!messageText.trim() && !selectedFile) || sending}
+                aria-label={sending ? selectedFile ? "Uploading attachment" : "Sending message" : "Send message"}
+                className={`flex items-center gap-1.5 rounded-lg p-1.5 ${(messageText.trim() || selectedFile) && !sending ? "bg-[#576CBC] text-white" : "cursor-not-allowed bg-gray-200 text-gray-400 dark:bg-[#505050]"}`}
               >
+                {sending && <span className="text-[10px]">{selectedFile ? "Uploading..." : "Sending..."}</span>}
                 <FaTelegramPlane size={14} />
               </motion.button>
             </form>
@@ -664,6 +933,33 @@ export default function ChatPanel({
               onClose={() => setInfoMessage(null)}
               formatMessageTime={formatMessageTime}
             />
+          )}
+          {lightboxImage && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-label={`Image preview: ${lightboxImage.name}`}
+              onClick={() => setLightboxImage(null)}
+              className="fixed inset-0 z-[90] flex items-center justify-center bg-black/90 p-4 sm:p-8"
+            >
+              <button
+                type="button"
+                onClick={() => setLightboxImage(null)}
+                aria-label="Close image preview"
+                className="absolute right-4 top-4 rounded-full p-2 text-white/80 transition hover:bg-white/10 hover:text-white"
+              >
+                <FiX size={24} />
+              </button>
+              <Image
+                src={lightboxImage.src}
+                alt={lightboxImage.name}
+                width={1600}
+                height={1200}
+                unoptimized
+                onClick={(event) => event.stopPropagation()}
+                className="max-h-full max-w-full object-contain"
+              />
+            </div>
           )}
         </>
       ) : (

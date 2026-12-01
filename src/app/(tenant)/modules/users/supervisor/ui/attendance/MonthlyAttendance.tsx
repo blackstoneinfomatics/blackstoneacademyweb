@@ -229,10 +229,10 @@ export default function MonthlyAttendance({
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
-                  <span className="rounded bg-[#dff5e3] px-2 py-1 text-[10px] text-[#258342]">
+                  <span className="rounded bg-[#dff5e3] px-3 py-1 text-[10px] text-[#258342]">
                     {presentDays} Present
                   </span>
-                  <span className="rounded bg-[#f9e5e5] px-2 py-1 text-[10px] text-[#d84a4a]">
+                  <span className="rounded bg-[#f9e5e5] px-3 py-1 text-[10px] text-[#d84a4a]">
                     {absentDays} Absent
                   </span>
                   {renderActions(record)}
@@ -271,7 +271,7 @@ export default function MonthlyAttendance({
       </div>
 
       <div className="hidden lg:block">
-        <table className="w-full table-fixed border-collapse text-left text-[10px] 2xl:text-[11px]">
+        <table className="w-full table-fixed border-collapse text-left text-xs">
           <colgroup>
             <col className="w-[14%]" />
             {days.map((day) => <col key={day} className="w-[2%]" />)}
@@ -281,12 +281,12 @@ export default function MonthlyAttendance({
             <col className="w-[6%]" />
           </colgroup>
           <thead>
-            <tr className="h-10 bg-[#4D6992] text-white">
-              <th className="px-2 text-left font-medium">Teachers Details</th>
+            <tr className="h-11 bg-[#4D6992] text-white">
+              <th className="px-3 text-left font-medium">Teachers Details</th>
               {days.map((day) => {
                 const weekday = new Date(year, month, day);
                 return (
-                  <th key={day} className="px-0 text-center font-medium">
+                  <th key={day} className="px-0 text-center font-medium text-[10px]">
                     <span className="block leading-3">{day}</span>
                     <span className="block leading-3">
                       {new Intl.DateTimeFormat("en-US", { weekday: "narrow" }).format(weekday)}
@@ -312,16 +312,18 @@ export default function MonthlyAttendance({
               return (
                 <tr
                   key={record.id}
-                  className={`h-9 text-[#17213b] dark:text-gray-200 ${
+                  className={`h-[50px] text-[#17213b] dark:text-gray-200 ${
                     rowIndex % 2 === 0
                       ? "bg-white dark:bg-[#222]"
                       : "bg-[#f7f7f7] dark:bg-[#292929]"
                   }`}
                 >
-                  <td className="truncate px-2">
-                    <p className="truncate text-[9px] font-medium">{record.name}</p>
-                    <p className="truncate text-[8px] text-slate-500 dark:text-gray-400">
-                      {record.subject} · {record.employmentType}
+                  <td className="truncate px-3">
+                    <p className="truncate text-xs">{record.name}</p>
+                    <p className="truncate text-[10px] text-slate-500 dark:text-gray-400">
+                      {record.subject} <span className="font-normal text-[10px] text-slate-500 dark:text-gray-400">
+                        {record.employmentType}
+                      </span>
                     </p>
                   </td>
                   {marks.map((mark, index) => (
