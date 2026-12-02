@@ -67,6 +67,10 @@ type NotificationType = {
   isRead: boolean;
 };
 
+const isSuperAdminNotification = (notification: NotificationType) =>
+  notification.senderName?.toLowerCase().replace(/[^a-z0-9]/g, "") ===
+  "superadmin";
+
 export default function SupervisorHeader({
   currentSection,
   showBackButton = false,
@@ -85,6 +89,14 @@ export default function SupervisorHeader({
   const notificationRef = useRef(null);
   const [activeTab, setActiveTab] = useState<"Seen" | "Unseen">("Unseen");
   const [notifications, setNotifications] = useState<NotificationType[]>([]);
+  const visibleNotifications = notifications.filter(
+    (notification) => !isSuperAdminNotification(notification)
+  );
+  const displayedNotifications = visibleNotifications.filter((notification) =>
+    activeTab === "Seen"
+      ? notification.notificationStatus === "Seen"
+      : notification.notificationStatus !== "Seen"
+  );
     const [dashboardWrite, setDashboardWrite] = useState(true);
     const [leaveWrite, setLeaveWrite] = useState(true);
     const [trailWrite, setTrailWrite] = useState(true);
@@ -112,7 +124,9 @@ export default function SupervisorHeader({
         }
       }
     }, []);
-  const [notificationCount, setNotificationCount] = useState(0);
+  const notificationCount = visibleNotifications.filter(
+    (notification) => !notification.isRead
+  ).length;
   // Fetch old notifications
   const userId =
     typeof window !== "undefined"
@@ -150,15 +164,13 @@ const fetchNotifications = async (token: string) => {
       }
     );
 
-    const notificationList = data?.data?.notifications ?? [];
+    const notificationList = (data?.data?.notifications ?? []).filter(
+      (notification: NotificationType) =>
+        !isSuperAdminNotification(notification)
+    );
 
     setNotifications(notificationList);
 
-    const unreadCount = notificationList.filter(
-      (n: NotificationType) => !n.isRead
-    ).length;
-
-    setNotificationCount(unreadCount);
   } catch (error: any) {
     console.error("❌ Failed to fetch notifications:", error);
 
@@ -222,7 +234,6 @@ const fetchNotifications = async (token: string) => {
         )
       );
 
-      setNotificationCount((prev) => Math.max(prev - 1, 0));
     } catch (error) {
       console.error("❌ Failed to mark as seen:", error);
     }
@@ -233,12 +244,13 @@ const fetchNotifications = async (token: string) => {
     const socket = getSocket(userId ?? "");
 
     const handleNotification = (newNotification: NotificationType) => {
+      if (isSuperAdminNotification(newNotification)) {
+        return;
+      }
+
       console.log("Received new notification:", newNotification);
       setNotifications((prev) => [newNotification, ...prev]);
 
-      if (!newNotification.isRead) {
-        setNotificationCount((prev) => prev + 1);
-      }
     };
 
     socket.on("notification", handleNotification);
@@ -428,7 +440,7 @@ const fetchNotifications = async (token: string) => {
         <button
           type="button"
           onClick={onUpdateSalary}
-          className="bg-[#576CBC] hover:bg-[#4459A9] text-white text-xs px-4 py-2 rounded-lg"
+          className="bg-[#576CBC] hover:bg-[#4459A9] text-white text-sm px-4 py-2 rounded-lg"
         >
           Update Salary
         </button>
@@ -438,7 +450,7 @@ const fetchNotifications = async (token: string) => {
   };
 
   return (
-    <div>
+    <div className="relative">
       <div className="flex justify-between items-center py-2 pl-1 mb-1">
         <div className="flex items-center gap-2">
           {showBackButton && (
@@ -590,7 +602,7 @@ const fetchNotifications = async (token: string) => {
       {showNotification && (
         <div
           ref={notificationRef}
-          className="absolute pb-6 ml-[810px] w-[90vw] sm:w-[470px] max-w-[95vw] -mt-1 bg-white/90 dark:bg-[#252525]/80 backdrop-blur-md border rounded-lg shadow-2xl z-30 animate-fade-in-up animation-transition-all duration-300"
+          className="absolute right-0 top-full mt-1 w-[470px] max-w-[calc(100vw-1rem)] pb-6 bg-white/90 dark:bg-[#252525]/80 backdrop-blur-md border rounded-lg shadow-2xl z-50 animate-fade-in-up animation-transition-all duration-300"
         >
           <div className="pt-3 pb-2 pl-4 border-b border-white flex justify-between items-center dark:border-[#252525]">
             <h4 className="font-semibold text-[#010E30] text-lg dark:text-[#FFFFFF]">
@@ -628,14 +640,8 @@ const fetchNotifications = async (token: string) => {
           </div>
 
           <div className="h-64 overflow-y-auto scrollbar-hide p-1 px-5">
-            {notifications && notifications.length > 0 ? (
-              notifications
-                .filter((n) =>
-                  activeTab === "Seen"
-                    ? n.notificationStatus === "Seen"
-                    : n.notificationStatus !== "Seen"
-                )
-                .map((notification) => (
+            {displayedNotifications.length > 0 ? (
+              displayedNotifications.map((notification) => (
                   <button
                     key={notification._id}
                     onClick={() => {
@@ -661,7 +667,7 @@ const fetchNotifications = async (token: string) => {
                     <div className="flex-1">
                       <div className="flex justify-between">
                         <h4 className="text-xs font-semibold dark:text-white">
-                          {notification.senderName.toLowerCase() || "Unknown"}
+                          {notification.senderName?.toLowerCase() || "Unknown"}
                         </h4>
                         <span className="text-xs text-gray-500 dark:text-[#bbb0b099]">
                           {new Date(notification.createdDate)
