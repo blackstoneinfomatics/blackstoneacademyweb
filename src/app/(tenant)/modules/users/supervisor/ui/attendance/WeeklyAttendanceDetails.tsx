@@ -2,7 +2,11 @@
 
 import { X } from "lucide-react";
 import { getWeeklyDates, getWeeklyMarks } from "./WeeklyAttendance";
-import type { DailyMark } from "./WeeklyAttendance";
+import type {
+  DailyMark,
+  WeeklyAttendanceEntry,
+  WeeklyAttendanceSummary,
+} from "./WeeklyAttendance";
 
 type WeeklyDetailRecord = {
   id: number;
@@ -10,7 +14,11 @@ type WeeklyDetailRecord = {
   initials: string;
   employmentType: string;
   classType: "Online" | "Offline";
-  subject: string;
+  position: string;
+  weeklyMarks: DailyMark[];
+  weeklyAttendanceRecords: WeeklyAttendanceEntry[];
+  weeklySummary?: WeeklyAttendanceSummary;
+  preferredWorkingHours: string;
 };
 
 type WeeklyAttendanceDetailsProps = {
@@ -19,23 +27,31 @@ type WeeklyAttendanceDetailsProps = {
   onClose: () => void;
 };
 
-type DayWorkingHours = {
-  login: string;
-  logout: string;
-  workedMinutes: number;
-  difference: string;
-};
-
-const dayHours: Record<DailyMark, DayWorkingHours> = {
-  P: { login: "08:52 AM", logout: "05:34 PM", workedMinutes: 522, difference: "+42m" },
-  A: { login: "—", logout: "—", workedMinutes: 0, difference: "" },
-  L: { login: "09:21 AM", logout: "05:40 PM", workedMinutes: 499, difference: "+19m" },
-  H: { login: "08:52 AM", logout: "01:00 PM", workedMinutes: 248, difference: "-3h 52m" },
-  Off: { login: "—", logout: "—", workedMinutes: 0, difference: "" },
-};
-
 function formatDuration(minutes: number) {
   return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
+}
+
+function formatAttendanceTime(utcTime?: string | null, localTime?: string | null) {
+  const localMatch = localTime?.match(/\b(\d{1,2}):(\d{2})(?::\d{2})?\b/);
+  const date = utcTime ? new Date(utcTime) : null;
+  if (!localMatch && (!date || Number.isNaN(date.getTime()))) return "—";
+
+  const hours = localMatch ? Number(localMatch[1]) : date!.getHours();
+  const minutes = localMatch ? Number(localMatch[2]) : date!.getMinutes();
+  const period = hours >= 12 ? "PM" : "AM";
+  return `${String(hours % 12 || 12).padStart(2, "0")}:${String(minutes).padStart(2, "0")} ${period}`;
+}
+
+function getWorkedMinutes(entry: WeeklyAttendanceEntry) {
+  if (typeof entry.totalWorkingMinutes === "number") return entry.totalWorkingMinutes;
+  return entry.sessions?.reduce(
+    (total, session) => total + (session.workingMinutes ?? 0),
+    0,
+  ) ?? 0;
+}
+
+function getDateKey(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
 function formatWeekRange(dates: Date[]) {
@@ -57,33 +73,45 @@ export default function WeeklyAttendanceDetails({
   onClose,
 }: WeeklyAttendanceDetailsProps) {
   const dates = getWeeklyDates(selectedDate);
-  const marks = getWeeklyMarks(record.id);
-  const totalWorkingDays = marks.filter((mark) => mark !== "Off").length;
-  const presentDays = marks.filter((mark) => mark === "P").length;
-  const absentDays = marks.filter((mark) => mark === "A").length;
-  const halfDays = marks.filter((mark) => mark === "H").length;
-  const lateArrivals = marks.filter((mark) => mark === "L").length;
-  const earlyLogouts = halfDays;
-  const weeklyOffDays = marks.filter((mark) => mark === "Off").length;
-  const totalWorkedMinutes = marks.reduce(
-    (total, mark) => total + dayHours[mark].workedMinutes,
-    0,
+  const marks = getWeeklyMarks(record);
+  const recordsByDate = new Map(
+    record.weeklyAttendanceRecords.map((entry) => [entry.attendanceDate, entry]),
   );
-  const expectedMinutes = totalWorkingDays * 480;
-  const attendanceStatus = presentDays + lateArrivals + halfDays > 0 ? "Present" : "Absent";
+  const totalWorkingDays =
+    record.weeklySummary?.totalDays ?? record.weeklyAttendanceRecords.length;
+  const presentDays = record.weeklyAttendanceRecords.filter(
+    (entry) =>
+      entry.checkInTime ||
+      entry.checkInTimeLocal ||
+      entry.sessions?.some((session) => session.checkInTime || session.checkInTimeLocal),
+  ).length;
+  const absentDays = marks.filter((mark) => mark === "A").length;
+  const halfDays = record.weeklyAttendanceRecords.filter((entry) =>
+    entry.attendanceCategory?.toLowerCase().includes("half"),
+  ).length;
+  const lateArrivals = record.weeklyAttendanceRecords.filter((entry) =>
+    entry.attendanceStatus?.toLowerCase().includes("late"),
+  ).length;
+  const weeklyOffDays = marks.filter((mark) => mark === "Off").length;
+  const totalWorkedMinutes =
+    record.weeklySummary?.totalWorkingMinutes ??
+    record.weeklyAttendanceRecords.reduce(
+      (total, entry) => total + getWorkedMinutes(entry),
+      0,
+    );
+  const attendanceStatus = presentDays > 0 ? "Present" : "Absent";
   const summaryRows = [
-    ["Total Working Days", totalWorkingDays],
+    ["Total Attendance Days", totalWorkingDays],
     ["Present Days", presentDays],
     ["Absent Days", absentDays],
     ["Half Days", halfDays],
     ["Late Arrivals", lateArrivals],
-    ["Early Logouts", earlyLogouts],
     ["Weekly Off Days", weeklyOffDays],
   ] as const;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-3 sm:p-5"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto [scrollbar-width:thin] [scrollbar-color:#B8C2D8_transparent] [&::-webkit-scrollbar]:w-[6px] [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#C7D0E0] [&::-webkit-scrollbar-thumb:hover]:bg-[#8798C9] dark:[scrollbar-color:#59647D_transparent] dark:[&::-webkit-scrollbar-thumb]:bg-[#59647D] dark:[&::-webkit-scrollbar-thumb:hover]:bg-[#8494BD] bg-black/40 p-3 sm:p-5"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -102,9 +130,9 @@ export default function WeeklyAttendanceDetails({
             type="button"
             aria-label="Close attendance details"
             onClick={onClose}
-            className="rounded-full p-0.5 text-gray-400 hover:bg-gray-200 hover:text-gray-700 dark:hover:bg-[#383838] dark:hover:text-white"
+            className="rounded-full p-0.5 text-white bg-[#ACACAC] hover:bg-gray-200 hover:text-gray-700 dark:hover:bg-[#383838] dark:hover:text-white"
           >
-            <X size={15} />
+            <X size={13} />
           </button>
         </div>
 
@@ -117,7 +145,7 @@ export default function WeeklyAttendanceDetails({
             <div className="min-w-0 flex-1">
               <p className="text-xl font-semibold">{record.name}</p>
               <p className="mt-1 text-[10px] text-slate-500 dark:text-gray-400">
-                {record.employmentType} · {record.classType} · {record.subject}
+                {record.employmentType} · {record.classType} · {record.position}
               </p>
             </div>
             <span
@@ -136,7 +164,7 @@ export default function WeeklyAttendanceDetails({
           <h3 className="mb-2 text-xs font-medium">Attendance Information</h3>
           <div className="grid grid-cols-1 gap-3 text-[10px] sm:grid-cols-2">
             <DetailField label="Week" value={formatWeekRange(dates)} />
-            <DetailField label="Shift Timing" value="09:00 AM – 05:00 PM" />
+            <DetailField label="Preferred Working Hours" value={record.preferredWorkingHours} />
           </div>
         </section>
 
@@ -172,7 +200,22 @@ export default function WeeklyAttendanceDetails({
                 <tbody>
                   {dates.map((date, index) => {
                     const mark = marks[index];
-                    const hours = dayHours[mark];
+                    const entry = recordsByDate.get(getDateKey(date));
+                    const firstSession = entry?.sessions?.[0];
+                    const lastSession = entry?.sessions?.[entry.sessions.length - 1];
+                    const login = entry
+                      ? formatAttendanceTime(
+                          entry.checkInTime || firstSession?.checkInTime,
+                          entry.checkInTimeLocal || firstSession?.checkInTimeLocal,
+                        )
+                      : "—";
+                    const logout = entry
+                      ? formatAttendanceTime(
+                          entry.checkOutTime || lastSession?.checkOutTime,
+                          entry.checkOutTimeLocal || lastSession?.checkOutTimeLocal,
+                        )
+                      : "—";
+                    const workedMinutes = entry ? getWorkedMinutes(entry) : 0;
                     return (
                       <tr key={date.toISOString()} className="text-[#27324d] dark:text-gray-200">
                         <td className="whitespace-nowrap py-1 pr-2">
@@ -180,19 +223,11 @@ export default function WeeklyAttendanceDetails({
                           {new Intl.DateTimeFormat("en-GB", { year: "numeric" }).format(date)},{" "}
                           {new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(date)}
                         </td>
-                        <td className="whitespace-nowrap py-1 pr-2">{hours.login}</td>
-                        <td className="whitespace-nowrap py-1 pr-2">{hours.logout}</td>
+                        <td className="whitespace-nowrap py-1 pr-2">{login}</td>
+                        <td className="whitespace-nowrap py-1 pr-2">{logout}</td>
                         <td className="whitespace-nowrap py-1">
-                          {hours.workedMinutes > 0 ? formatDuration(hours.workedMinutes) : "—"}
-                          {hours.difference && (
-                            <span
-                              className={`ml-1 ${
-                                hours.difference.startsWith("-") ? "text-red-500" : "text-green-600"
-                              }`}
-                            >
-                              {hours.difference}
-                            </span>
-                          )}
+                          {entry ? formatDuration(workedMinutes) : "—"}
+                          <span className="sr-only">{mark}</span>
                         </td>
                       </tr>
                     );
@@ -207,7 +242,7 @@ export default function WeeklyAttendanceDetails({
           <h3 className="mb-3 text-xs font-medium">Overall Working Hours</h3>
           <div className="grid grid-cols-1 gap-3 text-[10px] sm:grid-cols-2">
             <DetailField label="Total Duration" value={formatDuration(totalWorkedMinutes)} />
-            <DetailField label="Expected Hours" value={formatDuration(expectedMinutes)} />
+            <DetailField label="Preferred Working Hours" value={record.preferredWorkingHours} />
           </div>
         </section>
       </section>

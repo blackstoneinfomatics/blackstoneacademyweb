@@ -1,14 +1,19 @@
 'use client';
 
 import { ReactNode, useEffect, useState } from "react";
+import { IconBaseProps } from "react-icons";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname} from "next/navigation";
 import { RiDashboardFill } from "react-icons/ri";
-import { MdContactSupport, MdAssignment, MdPayments, MdConfirmationNumber } from "react-icons/md";
+import { MdContactSupport, MdOutlineContactSupport, MdConfirmationNumber, MdGroupAdd } from "react-icons/md";
 import { IoPeopleSharp } from "react-icons/io5";
 import { FaBookOpenReader } from "react-icons/fa6";
 import { LuMessagesSquare } from "react-icons/lu";
+import { FaBriefcase } from "react-icons/fa";
+import { BsPersonFillCheck, BsCashCoin  } from "react-icons/bs";
+import { BiSolidCalendarEvent } from "react-icons/bi";
+import { MdForum } from "react-icons/md";
 import { PermissionsContext } from "../../../../../../contexts/PermissionsContext";
 
 interface Props {
@@ -24,27 +29,42 @@ const SidebarItems = [
   {
     name: 'Recruitment',
     href: '/modules/users/supervisor/ui/recruitment',
-    icon: IoPeopleSharp,
+    icon: (props: IconBaseProps) => (
+    <MdGroupAdd
+      {...props}
+      className={`${props.className || ""} -scale-x-100`}
+    />
+  ),
   },
   {
     name: 'Meeting & Training',
     href: '/modules/users/supervisor/ui/meetingandtraining',
-    icon: MdAssignment,
+    icon: FaBriefcase,
   },
   {
-    name: 'Teachers',
+    name: 'Teachers Manage',
     href: '/modules/users/supervisor/ui/teachers',
     icon: FaBookOpenReader,
   },
   {
+    name: 'Attendance Manage',
+    href: '/modules/users/supervisor/ui/attendance',
+    icon: BsPersonFillCheck,
+  },
+  {
+    name: 'Leave Management',
+    href: '/modules/users/supervisor/ui/Leavemanagement',
+    icon: BiSolidCalendarEvent,
+  },
+  {
     name: 'Salary and Wages',
     href: '/modules/users/supervisor/ui/salarywages',
-    icon: MdPayments,
+    icon: BsCashCoin,
   },
   {
     name: 'Messages',
     href: '/modules/users/supervisor/ui/chat',
-    icon: LuMessagesSquare,
+    icon: MdForum,
   },
   {
     name: 'Tickets',
@@ -54,7 +74,7 @@ const SidebarItems = [
   {
     name: 'Support',
     href: '/modules/users/supervisor/ui/support',
-    icon: MdContactSupport,
+    icon: MdOutlineContactSupport,
   }
 ];
 
@@ -89,12 +109,6 @@ function Sidebar3() {
   className="h-[94px] w-auto sm:h-[110px] xl:h-[125px] object-contain"
     alt="Blackstone logo"
   />
-  
-  
-      {/* <div className="text-white leading-tight">
-        <h3 className="font-bold text-[18px] sm:text-[20px] xl:text-[22px]">Blackstone</h3>
-        <h4 className="font-light text-[14px] sm:text-[15px] xl:text-[16px] font-sans">academy</h4>
-      </div> */}
     </div>
 
   {/* Menu List */}

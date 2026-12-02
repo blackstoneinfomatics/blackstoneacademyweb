@@ -10,15 +10,43 @@ type MonthlyTeacher = {
   initials: string;
   employmentType: string;
   classType: "Online" | "Offline";
-  subject: string;
+  position: string;
+  monthlyMarks: MonthlyMark[];
+  monthlyAttendanceRecords: MonthlyAttendanceEntry[];
+  monthlySummary?: MonthlyAttendanceSummary;
+  preferredWorkingHours: string;
 };
 
-export type MonthlyMark = "P" | "A" | "H" | "Off";
+export type MonthlyMark = "P" | "A" | "L" | "H" | "Off" | "Pending";
+
+export type MonthlyAttendanceEntry = {
+  attendanceDate: string;
+  attendanceStatus?: string | null;
+  attendanceCategory?: string;
+  checkInTime?: string | null;
+  checkInTimeLocal?: string | null;
+  checkOutTime?: string | null;
+  checkOutTimeLocal?: string | null;
+  totalWorkingMinutes?: number;
+  sessions?: Array<{
+    checkInTime?: string | null;
+    checkInTimeLocal?: string | null;
+    checkOutTime?: string | null;
+    checkOutTimeLocal?: string | null;
+    workingMinutes?: number;
+  }>;
+};
+
+export type MonthlyAttendanceSummary = {
+  totalDays?: number;
+  totalWorkingMinutes?: number;
+  totalSalaryAmount?: number;
+};
 
 type MonthlyAttendanceProps = {
   records: MonthlyTeacher[];
   selectedDate: Date;
-  subjectFilter: string;
+  positionFilter: string;
   statusFilter: string;
   onViewDetails: (recordId: number) => void;
 };
@@ -26,46 +54,32 @@ type MonthlyAttendanceProps = {
 const markStyles: Record<MonthlyMark, string> = {
   P: "bg-[#dff5e3] text-[#258342] dark:bg-[#173c25] dark:text-[#89d99d]",
   A: "bg-[#f9e5e5] text-[#d84a4a] dark:bg-[#462323] dark:text-[#f39a9a]",
+  L: "bg-[#fff1dc] text-[#d98a00] dark:bg-[#45371f] dark:text-[#f3c36c]",
   H: "bg-[#ecebfa] text-[#6259a8] dark:bg-[#302e4d] dark:text-[#b6afff]",
   Off: "bg-[#e9e9e9] text-[#777] dark:bg-[#3b3b3b] dark:text-gray-300",
+  Pending: "bg-[#f1f3f5] text-[#687386] dark:bg-[#30343a] dark:text-gray-300",
 };
 
-export function getMonthlyMarks(recordId: number, date: Date): MonthlyMark[] {
-  const year = date.getFullYear();
-  const month = date.getMonth();
-  const daysInMonth = new Date(year, month + 1, 0).getDate();
-  const marks: MonthlyMark[] = [];
-
-  for (let day = 1; day <= daysInMonth; day += 1) {
-    const weekday = new Date(year, month, day).getDay();
-    if (weekday === 0) {
-      marks.push("Off");
-      continue;
-    }
-
-    const isAbsent =
-      day === 5 + (recordId % 4) || day === 18 + (recordId % 7);
-    const isHalfDay = recordId % 3 === 0 && day === 12;
-    marks.push(isAbsent ? "A" : isHalfDay ? "H" : "P");
-  }
-
-  return marks;
+export function getMonthlyMarks(record: Pick<MonthlyTeacher, "monthlyMarks">): MonthlyMark[] {
+  return record.monthlyMarks;
 }
 
 function getMarkLabel(mark: MonthlyMark) {
   if (mark === "Off") return "Weekly off";
   if (mark === "H") return "Half day";
+  if (mark === "L") return "Late";
+  if (mark === "Pending") return "Pending";
   return mark === "P" ? "Present" : "Absent";
 }
 
 function downloadMonthlyRecord(record: MonthlyTeacher, date: Date) {
-  const marks = getMonthlyMarks(record.id, date);
+  const marks = getMonthlyMarks(record);
   const daysInMonth = marks.length;
-  const presentDays = marks.filter((mark) => mark === "P" || mark === "H").length;
+  const presentDays = marks.filter((mark) => mark === "P" || mark === "H" || mark === "L").length;
   const absentDays = marks.filter((mark) => mark === "A").length;
   const halfDays = marks.filter((mark) => mark === "H").length;
   const weeklyOffDays = marks.filter((mark) => mark === "Off").length;
-  const workingDays = marks.filter((mark) => mark !== "Off").length;
+  const workingDays = marks.filter((mark) => mark !== "Off" && mark !== "Pending").length;
   const attendancePercentage = workingDays
     ? Math.round((presentDays / workingDays) * 100)
     : 0;
@@ -77,7 +91,7 @@ function downloadMonthlyRecord(record: MonthlyTeacher, date: Date) {
     "Teacher Name",
     "Employment Type",
     "Class Type",
-    "Subject",
+    "Position",
     "Month",
     ...Array.from({ length: daysInMonth }, (_, index) => {
       const currentDay = new Date(date.getFullYear(), date.getMonth(), index + 1);
@@ -95,7 +109,7 @@ function downloadMonthlyRecord(record: MonthlyTeacher, date: Date) {
     record.name,
     record.employmentType,
     record.classType,
-    record.subject,
+    record.position,
     monthLabel,
     ...marks.map(getMarkLabel),
     presentDays,
@@ -129,7 +143,7 @@ function downloadMonthlyRecord(record: MonthlyTeacher, date: Date) {
 export default function MonthlyAttendance({
   records,
   selectedDate,
-  subjectFilter,
+  positionFilter,
   statusFilter,
   onViewDetails,
 }: MonthlyAttendanceProps) {
@@ -141,20 +155,22 @@ export default function MonthlyAttendance({
   const daysInMonth = new Date(year, month + 1, 0).getDate();
   const days = Array.from({ length: daysInMonth }, (_, index) => index + 1);
   const filteredRecords = records.filter((record) => {
-    const marks = getMonthlyMarks(record.id, selectedDate);
-    const matchesSubject = subjectFilter === "All Subjects" || record.subject === subjectFilter;
+    const marks = getMonthlyMarks(record);
+    const matchesPosition = positionFilter === "All Positions" || record.position === positionFilter;
     const matchesStatus =
       statusFilter === "All statuses" ||
-      (statusFilter === "Present" && marks.some((mark) => mark === "P" || mark === "H")) ||
-      (statusFilter === "Absent" && marks.includes("A"));
-    return matchesSubject && matchesStatus;
+      (statusFilter === "Present" && marks.some((mark) => mark === "P" || mark === "H" || mark === "L")) ||
+      (statusFilter === "Absent" && marks.includes("A")) ||
+      (statusFilter === "Late" && marks.includes("L")) ||
+      (statusFilter === "Not checked in" && marks.includes("Pending"));
+    return matchesPosition && matchesStatus;
   });
   const totalPages = Math.max(1, Math.ceil(filteredRecords.length / pageSize));
   const visibleRecords = filteredRecords.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [subjectFilter, statusFilter, selectedDate]);
+  }, [positionFilter, statusFilter, selectedDate]);
 
   const renderActions = (record: MonthlyTeacher) => (
     <div className="relative flex justify-center">
@@ -208,9 +224,9 @@ export default function MonthlyAttendance({
     <>
       <div className="grid gap-3 lg:hidden">
         {visibleRecords.map((record) => {
-          const marks = getMonthlyMarks(record.id, selectedDate);
-          const workingDays = marks.filter((mark) => mark !== "Off").length;
-          const presentDays = marks.filter((mark) => mark === "P" || mark === "H").length;
+          const marks = getMonthlyMarks(record);
+          const workingDays = marks.filter((mark) => mark !== "Off" && mark !== "Pending").length;
+          const presentDays = marks.filter((mark) => mark === "P" || mark === "H" || mark === "L").length;
           const absentDays = marks.filter((mark) => mark === "A").length;
           const calendarCells = [
             ...Array.from({ length: new Date(year, month, 1).getDay() }, () => null),
@@ -225,7 +241,7 @@ export default function MonthlyAttendance({
                 <div className="min-w-0">
                   <p className="truncate text-sm font-medium">{record.name}</p>
                   <p className="truncate text-[10px] text-slate-500 dark:text-gray-400">
-                    {record.subject} · {record.employmentType}
+                    {record.position} · {record.employmentType}
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
@@ -250,7 +266,7 @@ export default function MonthlyAttendance({
                       className={`flex min-h-10 flex-col items-center justify-center rounded text-[9px] ${markStyles[mark]}`}
                     >
                       <span>{day}</span>
-                      <span className="font-semibold">{mark === "Off" ? "—" : mark}</span>
+                      <span className="font-semibold">{mark === "Off" ? "—" : mark === "Pending" ? "…" : mark}</span>
                       <span className="sr-only">{weekday}</span>
                     </div>
                   );
@@ -302,9 +318,9 @@ export default function MonthlyAttendance({
           </thead>
           <tbody>
             {visibleRecords.map((record, rowIndex) => {
-              const marks = getMonthlyMarks(record.id, selectedDate);
-              const workingDays = marks.filter((mark) => mark !== "Off").length;
-              const presentDays = marks.filter((mark) => mark === "P" || mark === "H").length;
+              const marks = getMonthlyMarks(record);
+              const workingDays = marks.filter((mark) => mark !== "Off" && mark !== "Pending").length;
+              const presentDays = marks.filter((mark) => mark === "P" || mark === "H" || mark === "L").length;
               const absentDays = marks.filter((mark) => mark === "A").length;
               const overallPercent = workingDays
                 ? Math.round((presentDays / workingDays) * 100)
@@ -321,7 +337,7 @@ export default function MonthlyAttendance({
                   <td className="truncate px-3">
                     <p className="truncate text-xs">{record.name}</p>
                     <p className="truncate text-[10px] text-slate-500 dark:text-gray-400">
-                      {record.subject} <span className="font-normal text-[10px] text-slate-500 dark:text-gray-400">
+                      {record.position} <span className="font-normal text-[10px] text-slate-500 dark:text-gray-400">
                         {record.employmentType}
                       </span>
                     </p>
@@ -332,7 +348,7 @@ export default function MonthlyAttendance({
                         title={`${index + 1}: ${getMarkLabel(mark)}`}
                         className={`mx-auto flex h-4 w-[90%] max-w-4 items-center justify-center rounded text-[8px] font-medium ${markStyles[mark]}`}
                       >
-                        {mark === "Off" ? "—" : mark}
+                        {mark === "Off" ? "—" : mark === "Pending" ? "…" : mark}
                       </span>
                     </td>
                   ))}

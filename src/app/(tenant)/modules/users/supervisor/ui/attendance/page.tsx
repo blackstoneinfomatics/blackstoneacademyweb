@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CalendarDays,
   ChevronDown,
@@ -13,13 +13,67 @@ import {
 import BaseLayout3 from "@/app/(tenant)/modules/users/supervisor/components/BaseLayout3";
 import SupervisorHeader from "../../components/supervisorHeader";
 import Pagination from "@/components/Pagination";
+import { AppApiEndpoints } from "@/app/_components/contents/api-endpoints";
 import MonthlyAttendance from "./MonthlyAttendance";
+import type { MonthlyAttendanceSummary } from "./MonthlyAttendance";
 import MonthlyAttendanceDetails from "./MonthlyAttendanceDetails";
 import WeeklyAttendance, { AttendanceStatusLegend } from "./WeeklyAttendance";
+import type { DailyMark, WeeklyAttendanceSummary } from "./WeeklyAttendance";
+import type { MonthlyMark } from "./MonthlyAttendance";
 import WeeklyAttendanceDetails from "./WeeklyAttendanceDetails";
 
 type AttendanceView = "Daily" | "Weekly" | "Monthly";
-type AttendanceStatus = "Present" | "Absent" | "Late";
+type AttendanceStatus = "Present" | "Absent" | "Late" | "Not checked in";
+
+type AttendanceEntry = {
+  attendanceDate: string;
+  userId?: string;
+  employmentDetails?: EmploymentDetails;
+  attendanceStatus?: string | null;
+  attendanceCategory?: string;
+  checkInTime?: string | null;
+  checkInTimeLocal?: string | null;
+  checkOutTime?: string | null;
+  checkOutTimeLocal?: string | null;
+  totalWorkingMinutes?: number;
+  sessions?: Array<{
+    checkInTime?: string | null;
+    checkInTimeLocal?: string | null;
+    checkOutTime?: string | null;
+    checkOutTimeLocal?: string | null;
+    workingMinutes?: number;
+  }>;
+  teacherName?: string;
+  timeZone?: string;
+};
+
+type EmploymentDetails = {
+  employmentType?: string;
+  availableWorkingDays?: string[];
+  teachingMode?: string[];
+  position?: string;
+  preferedWorkingHours?: string;
+};
+
+type AttendanceApiData = Omit<AttendanceEntry, "attendanceDate"> & {
+  attendanceDate?: string;
+  startDate?: string;
+  endDate?: string;
+  records?: AttendanceEntry[];
+};
+
+type AttendancePeriodData = AttendanceApiData & {
+  period?: string;
+  startDate: string;
+  endDate: string;
+  records?: AttendanceEntry[];
+  summary?: MonthlyAttendanceSummary;
+};
+
+type AttendanceStatusData = Pick<
+  AttendanceEntry,
+  "attendanceStatus" | "attendanceCategory" | "checkInTime" | "checkInTimeLocal" | "sessions"
+>;
 
 type AttendanceRecord = {
   id: number;
@@ -27,23 +81,18 @@ type AttendanceRecord = {
   initials: string;
   employmentType: string;
   classType: "Online" | "Offline";
-  subject: string;
+  position: string;
   checkIn: string;
   checkOut: string;
   status: AttendanceStatus;
+  weeklyMarks: DailyMark[];
+  weeklyAttendanceRecords: AttendanceEntry[];
+  weeklySummary?: WeeklyAttendanceSummary;
+  monthlyMarks: MonthlyMark[];
+  monthlyAttendanceRecords: AttendanceEntry[];
+  monthlySummary?: MonthlyAttendanceSummary;
+  preferredWorkingHours: string;
 };
-
-const attendanceRecords: AttendanceRecord[] = [
-  { id: 1, name: "Arjun Kumar", initials: "AK", employmentType: "Full Time", classType: "Offline", subject: "UI/UX Design", checkIn: "08:52", checkOut: "17:34", status: "Present" },
-  { id: 2, name: "Priya Devi", initials: "PD", employmentType: "Pre class", classType: "Online", subject: "Video Editing", checkIn: "08:47", checkOut: "17:10", status: "Absent" },
-  { id: 3, name: "Karthik Raj", initials: "KR", employmentType: "Pre Hour", classType: "Offline", subject: "Graphic Design", checkIn: "09:21", checkOut: "17:40", status: "Present" },
-  { id: 4, name: "Divya S", initials: "DS", employmentType: "Full Time", classType: "Online", subject: "Frontend Development", checkIn: "—", checkOut: "—", status: "Absent" },
-  { id: 5, name: "Suresh Babu", initials: "SB", employmentType: "Full Time", classType: "Online", subject: "Backend Development", checkIn: "09:21", checkOut: "17:40", status: "Present" },
-  { id: 6, name: "Meena", initials: "M", employmentType: "Pre class", classType: "Online", subject: "Digital Marketing", checkIn: "09:21", checkOut: "17:40", status: "Present" },
-  { id: 7, name: "Vignesh", initials: "V", employmentType: "Pre class", classType: "Online", subject: "Python Programming", checkIn: "—", checkOut: "—", status: "Absent" },
-  { id: 8, name: "Kavya", initials: "K", employmentType: "Pre class", classType: "Offline", subject: "Java Programming", checkIn: "09:21", checkOut: "17:40", status: "Present" },
-  { id: 9, name: "Ramesh", initials: "R", employmentType: "Pre class", classType: "Online", subject: "Java Programming", checkIn: "10:00", checkOut: "17:05", status: "Late" },
-];
 
 const initialsColors = [
   "bg-blue-100 text-blue-600",
@@ -60,6 +109,99 @@ function getRangeLabel(date: Date) {
     month: "short",
     year: "numeric",
   }).format(date);
+}
+
+function dateKeyInTimeZone(date: Date, timeZone: string) {
+  const parts = new Intl.DateTimeFormat("en-CA", {
+    timeZone,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(date);
+  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
+  return `${part("year")}-${part("month")}-${part("day")}`;
+}
+
+function getPeriodLabel(date: Date, view: AttendanceView) {
+  if (view === "Monthly") {
+    return new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric" }).format(date);
+  }
+  if (view === "Weekly") {
+    const start = new Date(date);
+    start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+    const end = new Date(start);
+    end.setDate(start.getDate() + 6);
+    const dayMonth = new Intl.DateTimeFormat("en-GB", { day: "2-digit", month: "short" });
+    const year = new Intl.DateTimeFormat("en-GB", { year: "numeric" });
+    return `${dayMonth.format(start)} – ${dayMonth.format(end)} ${year.format(end)}`;
+  }
+  return getRangeLabel(date);
+}
+
+function dateKey(date: Date) {
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function parseDate(date: string | undefined) {
+  if (!date) return null;
+  const [year, month, day] = date.slice(0, 10).split("-").map(Number);
+  if (!year || !month || !day) return null;
+  return new Date(year, month - 1, day);
+}
+
+function formatApiTime(utcTime?: string | null, localTime?: string | null) {
+  if (!utcTime && !localTime) return "—";
+  const value = localTime || utcTime!;
+  const timePart = localTime
+    ? localTime.match(/\b(\d{1,2}):(\d{2})(?::\d{2})?\b/)?.slice(1, 3)
+    : null;
+  const parsed = timePart
+    ? timePart.map(Number)
+    : (() => {
+        const time = new Date(value);
+        return Number.isNaN(time.getTime())
+          ? null
+          : [time.getHours(), time.getMinutes()];
+      })();
+  if (!parsed) return "—";
+  const [hours, minutes] = parsed;
+  return `${String(hours).padStart(2, "0")}:${String(minutes).padStart(2, "0")}`;
+}
+
+function getAttendanceMark(entry?: AttendanceStatusData): DailyMark {
+  if (!entry) return "Pending";
+  const status = entry.attendanceStatus?.toLowerCase() ?? "";
+  if (status.includes("late")) return "L";
+  if (entry.attendanceCategory?.toLowerCase().includes("half")) return "H";
+  if (status.includes("absent")) return "A";
+  if (
+    entry.checkInTime ||
+    entry.checkInTimeLocal ||
+    entry.sessions?.some((session) => session.checkInTime || session.checkInTimeLocal) ||
+    status.includes("present") ||
+    status.includes("checked out")
+  ) {
+    return "P";
+  }
+  return "Pending";
+}
+
+function markForDate(
+  date: Date,
+  entriesByDate: Map<string, AttendanceEntry>,
+  availableWorkingDays: string[],
+  today: string,
+): DailyMark {
+  const entry = entriesByDate.get(dateKey(date));
+  if (entry) return getAttendanceMark(entry);
+
+  const isScheduledWorkday = availableWorkingDays.length
+    ? availableWorkingDays.some(
+        (day) => day.toLowerCase() === new Intl.DateTimeFormat("en-US", { weekday: "long" }).format(date).toLowerCase(),
+      )
+    : date.getDay() !== 0;
+  if (!isScheduledWorkday) return "Off";
+  return dateKey(date) < today ? "A" : "Pending";
 }
 
 function formatAttendanceTime(time: string) {
@@ -83,23 +225,209 @@ function formatDuration(minutes: number) {
 
 export default function AttendancePage() {
   const [activeView, setActiveView] = useState<AttendanceView>("Daily");
-  const [selectedDate, setSelectedDate] = useState(new Date(2026, 9, 26));
-  const [selectedSubject, setSelectedSubject] = useState("All Subjects");
+  const [selectedDate, setSelectedDate] = useState(new Date());
+  const [selectedPosition, setSelectedPosition] = useState("All Positions");
   const [selectedStatus, setSelectedStatus] = useState("All statuses");
   const [currentPage, setCurrentPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [openActionId, setOpenActionId] = useState<number | null>(null);
   const [selectedRecord, setSelectedRecord] = useState<AttendanceRecord | null>(null);
   const [selectedRecordView, setSelectedRecordView] = useState<AttendanceView>("Daily");
+  const [attendanceData, setAttendanceData] = useState<
+    AttendanceApiData | AttendanceEntry[] | AttendancePeriodData[] | null
+  >(null);
+  const [attendanceLoading, setAttendanceLoading] = useState(true);
+  const [attendanceError, setAttendanceError] = useState("");
+  const [fallbackTeacherName, setFallbackTeacherName] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const period = activeView.toLowerCase();
+
+    async function fetchAttendance() {
+      setAttendanceLoading(true);
+      setAttendanceError("");
+      setAttendanceData(null);
+
+      try {
+        const token = window.localStorage.getItem("SupervisorAuthToken");
+        if (!token) {
+          throw new Error("Your session has expired. Please sign in again.");
+        }
+
+        setFallbackTeacherName(
+          window.localStorage.getItem("SupervisorPortalName") ||
+            window.localStorage.getItem("SupervisorUserName") ||
+            "",
+        );
+
+        const response = await fetch(
+          `${AppApiEndpoints.API_END_POINT.replace(/\/$/, "")}/teacher-attendance/today?period=${period}`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+            signal: controller.signal,
+          },
+        );
+        const result = await response.json();
+        if (!response.ok || result?.success !== true || !result?.data) {
+          throw new Error(result?.message || "Unable to load teacher attendance.");
+        }
+
+        const data = result.data as
+          | AttendanceApiData
+          | AttendanceEntry[]
+          | AttendancePeriodData[];
+        setAttendanceData(data);
+        const responseDate = parseDate(
+          Array.isArray(data)
+            ? activeView === "Daily"
+              ? (data as AttendanceEntry[])[0]?.attendanceDate
+              : (data as AttendancePeriodData[])[0]?.startDate
+            : data.attendanceDate || data.startDate,
+        );
+        if (responseDate) setSelectedDate(responseDate);
+      } catch (error) {
+        if (error instanceof Error && error.name === "AbortError") return;
+        setAttendanceError(
+          error instanceof Error ? error.message : "Unable to load teacher attendance.",
+        );
+      } finally {
+        if (!controller.signal.aborted) setAttendanceLoading(false);
+      }
+    }
+
+    void fetchAttendance();
+    return () => controller.abort();
+  }, [activeView]);
 
   const pageSize = 10;
-  const subjects = useMemo(
-    () => Array.from(new Set(attendanceRecords.map((record) => record.subject))),
-    [],
+  const attendanceRecords = useMemo<AttendanceRecord[]>(() => {
+    if (!attendanceData) return [];
+
+    const createRecord = (
+      entry: AttendanceApiData | AttendanceEntry | AttendancePeriodData,
+      index: number,
+      records: AttendanceEntry[],
+    ): AttendanceRecord => {
+      const teacherNameFromApi =
+        entry.teacherName || records.find((record) => record.teacherName)?.teacherName;
+      const teacherName =
+        teacherNameFromApi ||
+        (activeView === "Daily" ? fallbackTeacherName : `Teacher ${index + 1}`) ||
+        "Teacher";
+      const initials = teacherName
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 2)
+        .map((part) => part[0].toUpperCase())
+        .join("");
+      const employmentDetails = entry.employmentDetails || records[0]?.employmentDetails;
+      const employmentType = employmentDetails?.employmentType
+        ?.replace(/[-_]/g, " ")
+        .replace(/\b\w/g, (letter) => letter.toUpperCase()) || "—";
+      const entriesByDate = new Map(records.map((record) => [record.attendanceDate, record]));
+      if (entry.attendanceDate && !entriesByDate.has(entry.attendanceDate)) {
+        entriesByDate.set(entry.attendanceDate, {
+          ...entry,
+          attendanceDate: entry.attendanceDate,
+        });
+      }
+      const availableWorkingDays = employmentDetails?.availableWorkingDays ?? [];
+      const timeZone = entry.timeZone || records[0]?.timeZone;
+      const today = timeZone
+        ? dateKeyInTimeZone(new Date(), timeZone)
+        : dateKey(new Date());
+      const weeklyMarks = Array.from({ length: 7 }, (_, dayIndex) => {
+        const date = new Date(selectedDate);
+        date.setDate(date.getDate() - ((date.getDay() + 6) % 7) + dayIndex);
+        return markForDate(date, entriesByDate, availableWorkingDays, today);
+      });
+      const daysInMonth = new Date(
+        selectedDate.getFullYear(),
+        selectedDate.getMonth() + 1,
+        0,
+      ).getDate();
+      const monthlyMarks = Array.from({ length: daysInMonth }, (_, dayIndex) => {
+        const date = new Date(
+          selectedDate.getFullYear(),
+          selectedDate.getMonth(),
+          dayIndex + 1,
+        );
+        return markForDate(date, entriesByDate, availableWorkingDays, today);
+      });
+      const selectedEntry =
+        entriesByDate.get(dateKey(selectedDate)) ||
+        (activeView === "Daily" ? entry : undefined);
+      const status = getAttendanceMark(selectedEntry);
+      const classMode = employmentDetails?.teachingMode?.[0] ?? "";
+      const sessions = selectedEntry?.sessions ?? [];
+      const lastSession = sessions[sessions.length - 1];
+
+      return {
+        id: index + 1,
+        name: teacherName,
+        initials: initials || "T",
+        employmentType,
+        classType: classMode.toLowerCase().includes("online") ? "Online" : "Offline",
+        position: employmentDetails?.position || "—",
+        checkIn: formatApiTime(
+          selectedEntry?.checkInTime || sessions[0]?.checkInTime,
+          selectedEntry?.checkInTimeLocal || sessions[0]?.checkInTimeLocal,
+        ),
+        checkOut: formatApiTime(
+          selectedEntry?.checkOutTime || lastSession?.checkOutTime,
+          selectedEntry?.checkOutTimeLocal || lastSession?.checkOutTimeLocal,
+        ),
+        status:
+          status === "P"
+            ? "Present"
+            : status === "A"
+              ? "Absent"
+              : status === "L"
+                ? "Late"
+                : "Not checked in",
+        weeklyMarks,
+        weeklyAttendanceRecords: records,
+        weeklySummary: "summary" in entry ? entry.summary : undefined,
+        preferredWorkingHours: employmentDetails?.preferedWorkingHours || "—",
+        monthlyMarks,
+        monthlyAttendanceRecords: records,
+        monthlySummary: "summary" in entry ? entry.summary : undefined,
+      };
+    };
+
+    if (Array.isArray(attendanceData)) {
+      if (activeView === "Daily") {
+        return (attendanceData as AttendanceEntry[]).map((entry, index) =>
+          createRecord(entry, index, [entry]),
+        );
+      }
+
+      const periods = attendanceData as AttendancePeriodData[];
+      const visiblePeriods = activeView === "Weekly" || activeView === "Monthly"
+        ? periods.filter((period) => (period.records?.length ?? 0) > 0)
+        : periods;
+      return visiblePeriods.map((period, index) =>
+        createRecord(period, index, period.records ?? []),
+      );
+    }
+
+    const records = attendanceData.records ??
+      (attendanceData.attendanceDate
+        ? [{
+            ...attendanceData,
+            attendanceDate: attendanceData.attendanceDate,
+          }]
+        : []);
+    return [createRecord(attendanceData, 0, records)];
+  }, [activeView, attendanceData, fallbackTeacherName, selectedDate]);
+  const positions = useMemo(
+    () => Array.from(new Set(attendanceRecords.map((record) => record.position))),
+    [attendanceRecords],
   );
   const filteredRecords = attendanceRecords.filter(
     (record) =>
-      (selectedSubject === "All Subjects" || record.subject === selectedSubject) &&
+      (selectedPosition === "All Positions" || record.position === selectedPosition) &&
       (selectedStatus === "All statuses" || record.status === selectedStatus),
   );
   const totalPages = Math.max(1, Math.ceil(filteredRecords.length / pageSize));
@@ -107,6 +435,10 @@ export default function AttendancePage() {
     (currentPage - 1) * pageSize,
     currentPage * pageSize,
   );
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [activeView, attendanceData, selectedPosition, selectedStatus]);
 
   const changeDate = (direction: -1 | 1) => {
     setSelectedDate((currentDate) => {
@@ -170,7 +502,7 @@ export default function AttendancePage() {
                 </button>
                 <CalendarDays className="mx-1.5 text-[#52658a]" size={15} />
                 <span className="min-w-0 flex-1 truncate text-center text-xs text-[#25314d] dark:text-gray-200">
-                  {getRangeLabel(selectedDate)}
+                  {getPeriodLabel(selectedDate, activeView)}
                 </span>
                 <button
                   type="button"
@@ -210,6 +542,7 @@ export default function AttendancePage() {
                       <option>Present</option>
                       <option>Absent</option>
                       <option>Late</option>
+                      <option>Not checked in</option>
                     </select>
                     <button
                       type="button"
@@ -228,17 +561,17 @@ export default function AttendancePage() {
 
               <div className="relative w-full sm:w-[150px]">
                 <select
-                  aria-label="Filter by subject"
-                  value={selectedSubject}
+                  aria-label="Filter by position"
+                  value={selectedPosition}
                   onChange={(event) => {
-                    setSelectedSubject(event.target.value);
+                    setSelectedPosition(event.target.value);
                     setCurrentPage(1);
                   }}
                   className="h-9 w-full appearance-none rounded-lg border border-[#edf0f7] bg-white py-2 pl-3 pr-8 text-xs text-[#25314d] outline-none hover:bg-[#f8f9fc] focus:border-[#576CBC] dark:border-[#404040] dark:bg-[#292929] dark:text-gray-200"
                 >
-                  <option>All Subjects</option>
-                  {subjects.map((subject) => (
-                    <option key={subject}>{subject}</option>
+                  <option>All Positions</option>
+                  {positions.map((position) => (
+                    <option key={position}>{position}</option>
                   ))}
                 </select>
                 <ChevronDown
@@ -250,11 +583,19 @@ export default function AttendancePage() {
             </div>
           </div>
 
-          {activeView === "Weekly" ? (
+          {attendanceLoading ? (
+            <p className="rounded-lg bg-white px-4 py-10 text-center text-sm text-gray-500 dark:bg-[#222] dark:text-gray-400">
+              Loading attendance...
+            </p>
+          ) : attendanceError ? (
+            <p role="alert" className="rounded-lg bg-white px-4 py-10 text-center text-sm text-red-600 dark:bg-[#222] dark:text-red-400">
+              {attendanceError}
+            </p>
+          ) : activeView === "Weekly" ? (
             <WeeklyAttendance
               records={attendanceRecords}
               selectedDate={selectedDate}
-              subjectFilter={selectedSubject}
+              positionFilter={selectedPosition}
               statusFilter={selectedStatus}
               onViewDetails={(recordId) => {
                 const record = attendanceRecords.find((item) => item.id === recordId);
@@ -268,7 +609,7 @@ export default function AttendancePage() {
             <MonthlyAttendance
               records={attendanceRecords}
               selectedDate={selectedDate}
-              subjectFilter={selectedSubject}
+              positionFilter={selectedPosition}
               statusFilter={selectedStatus}
               onViewDetails={(recordId) => {
                 const record = attendanceRecords.find((item) => item.id === recordId);
@@ -287,7 +628,7 @@ export default function AttendancePage() {
                     "Teacher Name",
                     "Employment Type",
                     "Class Type",
-                    "Subject",
+                    "Position",
                     "Check-In",
                     "Check-Out",
                     "Attendance Status",
@@ -329,7 +670,7 @@ export default function AttendancePage() {
                     >
                       {record.classType}
                     </td>
-                    <td className="whitespace-nowrap px-3">{record.subject}</td>
+                    <td className="whitespace-nowrap px-3">{record.position}</td>
                     <td className="whitespace-nowrap px-3">{record.checkIn}</td>
                     <td className="whitespace-nowrap px-3">{record.checkOut}</td>
                     <td className="whitespace-nowrap px-3">
@@ -339,7 +680,9 @@ export default function AttendancePage() {
                             ? "bg-[#eafaf0] text-[#23843d] dark:bg-[#173c25] dark:text-[#89d99d]"
                             : record.status === "Absent"
                               ? "bg-[#f9e8e8] text-[#df4242] dark:bg-[#462323] dark:text-[#f39a9a]"
-                              : "bg-[#fff4e3] text-[#d98a00] dark:bg-[#45371f] dark:text-[#f3c36c]"
+                              : record.status === "Late"
+                                ? "bg-[#fff4e3] text-[#d98a00] dark:bg-[#45371f] dark:text-[#f3c36c]"
+                                : "bg-[#f1f3f5] text-[#687386] dark:bg-[#30343a] dark:text-gray-300"
                         }`}
                       >
                         {record.status}
@@ -396,7 +739,7 @@ export default function AttendancePage() {
           </div>
           )}
         </section>
-        {activeView === "Daily" && (
+        {activeView === "Daily" && !attendanceLoading && !attendanceError && (
           <Pagination
             currentPage={currentPage}
             totalPages={totalPages}
@@ -438,9 +781,9 @@ export default function AttendancePage() {
                 type="button"
                 aria-label="Close attendance details"
                 onClick={() => setSelectedRecord(null)}
-                className="rounded-full p-1 text-gray-400 hover:bg-gray-100 hover:text-gray-700 dark:hover:bg-[#383838] dark:hover:text-white"
+                className="rounded-full p-1 text-white bg-[#ACACAC] hover:bg-gray-200 hover:text-gray-700 dark:hover:bg-[#383838] dark:hover:text-white"
               >
-                <X size={18} />
+                <X size={12} />
               </button>
             </div>
 
@@ -453,7 +796,7 @@ export default function AttendancePage() {
                 <div className="min-w-0 flex-1">
                   <p className="text-xl font-semibold">{selectedRecord.name}</p>
                   <p className="mt-1 text-xs text-slate-500 dark:text-gray-400">
-                    {selectedRecord.employmentType} · {selectedRecord.classType} · {selectedRecord.subject}
+                    {selectedRecord.employmentType} · {selectedRecord.classType} · {selectedRecord.position}
                   </p>
                 </div>
                 <span

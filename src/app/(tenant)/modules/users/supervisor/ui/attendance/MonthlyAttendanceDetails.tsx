@@ -2,7 +2,11 @@
 
 import { X } from "lucide-react";
 import { getMonthlyMarks } from "./MonthlyAttendance";
-import type { MonthlyMark } from "./MonthlyAttendance";
+import type {
+  MonthlyAttendanceEntry,
+  MonthlyAttendanceSummary,
+  MonthlyMark,
+} from "./MonthlyAttendance";
 
 type MonthlyDetailRecord = {
   id: number;
@@ -10,7 +14,11 @@ type MonthlyDetailRecord = {
   initials: string;
   employmentType: string;
   classType: "Online" | "Offline";
-  subject: string;
+  position: string;
+  monthlyMarks: MonthlyMark[];
+  monthlyAttendanceRecords: MonthlyAttendanceEntry[];
+  monthlySummary?: MonthlyAttendanceSummary;
+  preferredWorkingHours: string;
 };
 
 type MonthlyAttendanceDetailsProps = {
@@ -19,27 +27,34 @@ type MonthlyAttendanceDetailsProps = {
   onClose: () => void;
 };
 
-type DayWorkingHours = {
-  login: string;
-  logout: string;
-  minutes: number;
-  difference: string;
-};
-
-const hoursByMark: Record<MonthlyMark, DayWorkingHours> = {
-  P: { login: "08:52 AM", logout: "05:34 PM", minutes: 522, difference: "+42m" },
-  A: { login: "—", logout: "—", minutes: 0, difference: "" },
-  H: { login: "08:52 AM", logout: "01:00 PM", minutes: 248, difference: "-3h 52m" },
-  Off: { login: "—", logout: "—", minutes: 0, difference: "" },
-};
-
 function formatDuration(minutes: number) {
   return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m`;
+}
+
+function formatAttendanceTime(utcTime?: string | null, localTime?: string | null) {
+  const localMatch = localTime?.match(/\b(\d{1,2}):(\d{2})(?::\d{2})?\b/);
+  const date = utcTime ? new Date(utcTime) : null;
+  if (!localMatch && (!date || Number.isNaN(date.getTime()))) return "—";
+
+  const hours = localMatch ? Number(localMatch[1]) : date!.getHours();
+  const minutes = localMatch ? Number(localMatch[2]) : date!.getMinutes();
+  const period = hours >= 12 ? "PM" : "AM";
+  return `${String(hours % 12 || 12).padStart(2, "0")}:${String(minutes).padStart(2, "0")} ${period}`;
+}
+
+function getWorkedMinutes(entry: MonthlyAttendanceEntry) {
+  if (typeof entry.totalWorkingMinutes === "number") return entry.totalWorkingMinutes;
+  return entry.sessions?.reduce(
+    (total, session) => total + (session.workingMinutes ?? 0),
+    0,
+  ) ?? 0;
 }
 
 function getMarkLabel(mark: MonthlyMark) {
   if (mark === "Off") return "Weekly Off";
   if (mark === "H") return "Half Day";
+  if (mark === "L") return "Late";
+  if (mark === "Pending") return "Pending";
   return mark === "P" ? "Present" : "Absent";
 }
 
@@ -48,34 +63,48 @@ export default function MonthlyAttendanceDetails({
   selectedDate,
   onClose,
 }: MonthlyAttendanceDetailsProps) {
-  const marks = getMonthlyMarks(record.id, selectedDate);
+  const marks = getMonthlyMarks(record);
   const year = selectedDate.getFullYear();
   const month = selectedDate.getMonth();
   const days = Array.from({ length: marks.length }, (_, index) => index + 1);
-  const totalWorkingDays = marks.filter((mark) => mark !== "Off").length;
-  const presentDays = marks.filter((mark) => mark === "P").length;
-  const absentDays = marks.filter((mark) => mark === "A").length;
-  const halfDays = marks.filter((mark) => mark === "H").length;
-  const weeklyOffDays = marks.filter((mark) => mark === "Off").length;
-  const totalWorkedMinutes = marks.reduce(
-    (total, mark) => total + hoursByMark[mark].minutes,
-    0,
+  const entriesByDate = new Map(
+    record.monthlyAttendanceRecords.map((entry) => [entry.attendanceDate, entry]),
   );
-  const expectedMinutes = totalWorkingDays * 480;
-  const attendanceStatus = presentDays + halfDays > 0 ? "Present" : "Absent";
+  const totalWorkingDays =
+    record.monthlySummary?.totalDays ?? record.monthlyAttendanceRecords.length;
+  const presentDays = record.monthlyAttendanceRecords.filter(
+    (entry) =>
+      entry.checkInTime ||
+      entry.checkInTimeLocal ||
+      entry.sessions?.some((session) => session.checkInTime || session.checkInTimeLocal),
+  ).length;
+  const absentDays = marks.filter((mark) => mark === "A").length;
+  const halfDays = record.monthlyAttendanceRecords.filter((entry) =>
+    entry.attendanceCategory?.toLowerCase().includes("half"),
+  ).length;
+  const lateArrivals = record.monthlyAttendanceRecords.filter((entry) =>
+    entry.attendanceStatus?.toLowerCase().includes("late"),
+  ).length;
+  const weeklyOffDays = marks.filter((mark) => mark === "Off").length;
+  const totalWorkedMinutes =
+    record.monthlySummary?.totalWorkingMinutes ??
+    record.monthlyAttendanceRecords.reduce(
+      (total, entry) => total + getWorkedMinutes(entry),
+      0,
+    );
+  const attendanceStatus = presentDays > 0 ? "Present" : "Absent";
   const summaryRows = [
-    ["Total Working Days", totalWorkingDays],
+    ["Total Attendance Days", totalWorkingDays],
     ["Present Days", presentDays],
     ["Absent Days", absentDays],
     ["Half Days", halfDays],
-    ["Late Arrivals", 0],
-    ["Early Logouts", halfDays],
+    ["Late Arrivals", lateArrivals],
     ["Weekly Off Days", weeklyOffDays],
   ] as const;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-3 sm:p-5"
+      className="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/40 p-3 sm:p-4"
       onClick={(event) => {
         if (event.target === event.currentTarget) onClose();
       }}
@@ -84,7 +113,7 @@ export default function MonthlyAttendanceDetails({
         role="dialog"
         aria-modal="true"
         aria-labelledby="monthly-attendance-details-title"
-        className="my-auto max-h-[94vh] w-full max-w-[880px] overflow-y-auto rounded-lg bg-[#f7f7f6] p-3 text-[#101b36] shadow-2xl dark:bg-[#202020] dark:text-gray-100 sm:p-4"
+        className="my-auto max-h-[90vh] w-full max-w-[800px] overflow-y-auto [scrollbar-width:thin] [scrollbar-color:#B8C2D8_transparent] [&::-webkit-scrollbar]:w-[6px] [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#C7D0E0] [&::-webkit-scrollbar-thumb:hover]:bg-[#8798C9] dark:[scrollbar-color:#59647D_transparent] dark:[&::-webkit-scrollbar-thumb]:bg-[#59647D] dark:[&::-webkit-scrollbar-thumb:hover]:bg-[#8494BD] rounded-lg bg-[#f7f7f6] p-3 text-[#101b36] shadow-2xl dark:bg-[#202020] dark:text-gray-100 sm:p-4"
       >
         <div className="mb-2 flex items-center justify-between">
           <h2 id="monthly-attendance-details-title" className="text-sm font-semibold">
@@ -94,9 +123,9 @@ export default function MonthlyAttendanceDetails({
             type="button"
             aria-label="Close attendance details"
             onClick={onClose}
-            className="rounded-full p-0.5 text-gray-400 hover:bg-gray-200 hover:text-gray-700 dark:hover:bg-[#383838] dark:hover:text-white"
+            className="rounded-full p-0.5 text-white bg-[#ACACAC] hover:bg-gray-200 hover:text-gray-700 dark:hover:bg-[#383838] dark:hover:text-white"
           >
-            <X size={15} />
+            <X size={13} />
           </button>
         </div>
 
@@ -109,7 +138,7 @@ export default function MonthlyAttendanceDetails({
             <div className="min-w-0 flex-1">
               <p className="text-xl font-semibold">{record.name}</p>
               <p className="mt-1 text-[10px] text-slate-500 dark:text-gray-400">
-                {record.employmentType} · {record.classType} · {record.subject}
+                {record.employmentType} · {record.classType} · {record.position}
               </p>
             </div>
             <span
@@ -124,7 +153,7 @@ export default function MonthlyAttendanceDetails({
           </div>
         </section>
 
-        <section className="mt-3 rounded-lg border border-gray-200 bg-white p-3 dark:border-[#3c3c3c] dark:bg-[#242424]">
+        <section className="mt-2 rounded-lg border border-gray-200 bg-white p-3 dark:border-[#3c3c3c] dark:bg-[#242424]">
           <h3 className="mb-2 text-xs font-medium">Attendance Information</h3>
           <div className="grid grid-cols-1 gap-3 text-[10px] sm:grid-cols-2">
             <DetailField
@@ -134,14 +163,14 @@ export default function MonthlyAttendanceDetails({
                 year: "numeric",
               }).format(selectedDate)}
             />
-            <DetailField label="Shift Timing" value="09:00 AM – 05:00 PM" />
+            <DetailField label="Preferred Working Hours" value={record.preferredWorkingHours} />
           </div>
         </section>
 
-        <div className="mt-3 grid grid-cols-1 gap-3 lg:grid-cols-[0.8fr_1.7fr]">
+        <div className="mt-2 grid grid-cols-1 gap-3 lg:grid-cols-[0.8fr_1.7fr]">
           <section className="rounded-lg border border-gray-200 bg-white p-3 dark:border-[#3c3c3c] dark:bg-[#242424]">
             <h3 className="mb-3 text-xs font-medium">Attendance Performance</h3>
-            <div className="mb-2 flex justify-between text-[10px] text-slate-500 dark:text-gray-400">
+            <div className="mb-2 flex justify-between text-[11px] text-slate-800 dark:text-gray-400">
               <span>Description</span>
               <span>Days</span>
             </div>
@@ -157,7 +186,7 @@ export default function MonthlyAttendanceDetails({
 
           <section className="min-w-0 rounded-lg border border-gray-200 bg-white p-3 dark:border-[#3c3c3c] dark:bg-[#242424]">
             <h3 className="mb-3 text-xs font-medium">Day-wise Working Hours</h3>
-            <div className="max-h-72 overflow-y-auto">
+            <div className="max-h-60 overflow-y-auto [scrollbar-width:thin] [scrollbar-color:#B8C2D8_transparent] [&::-webkit-scrollbar]:w-[6px] [&::-webkit-scrollbar-track]:rounded-full [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:rounded-full [&::-webkit-scrollbar-thumb]:bg-[#C7D0E0] [&::-webkit-scrollbar-thumb:hover]:bg-[#8798C9] dark:[scrollbar-color:#59647D_transparent] dark:[&::-webkit-scrollbar-thumb]:bg-[#59647D] dark:[&::-webkit-scrollbar-thumb:hover]:bg-[#8494BD]">
               <table className="w-full table-fixed text-left text-[10px]">
                 <thead className="sticky top-0 bg-white dark:bg-[#242424]">
                   <tr className="text-slate-600 dark:text-gray-300">
@@ -170,27 +199,35 @@ export default function MonthlyAttendanceDetails({
                 <tbody>
                   {days.map((day) => {
                     const mark = marks[day - 1];
-                    const hours = hoursByMark[mark];
                     const date = new Date(year, month, day);
+                    const entry = entriesByDate.get(
+                      `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`,
+                    );
+                    const firstSession = entry?.sessions?.[0];
+                    const lastSession = entry?.sessions?.[entry.sessions.length - 1];
+                    const login = entry
+                      ? formatAttendanceTime(
+                          entry.checkInTime || firstSession?.checkInTime,
+                          entry.checkInTimeLocal || firstSession?.checkInTimeLocal,
+                        )
+                      : "—";
+                    const logout = entry
+                      ? formatAttendanceTime(
+                          entry.checkOutTime || lastSession?.checkOutTime,
+                          entry.checkOutTimeLocal || lastSession?.checkOutTimeLocal,
+                        )
+                      : "—";
+                    const workedMinutes = entry ? getWorkedMinutes(entry) : 0;
                     return (
                       <tr key={day} className="text-[#27324d] dark:text-gray-200">
                         <td className="truncate py-1 pr-2">
                           {day} {new Intl.DateTimeFormat("en-GB", { month: "short" }).format(date)},{" "}
                           {new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(date)}
                         </td>
-                        <td className="whitespace-nowrap py-1 pr-2">{hours.login}</td>
-                        <td className="whitespace-nowrap py-1 pr-2">{hours.logout}</td>
+                        <td className="whitespace-nowrap py-1 pr-2">{login}</td>
+                        <td className="whitespace-nowrap py-1 pr-2">{logout}</td>
                         <td className="whitespace-nowrap py-1">
-                          {hours.minutes > 0 ? formatDuration(hours.minutes) : "—"}
-                          {hours.difference && (
-                            <span
-                              className={`ml-1 ${
-                                hours.difference.startsWith("-") ? "text-red-500" : "text-green-600"
-                              }`}
-                            >
-                              {hours.difference}
-                            </span>
-                          )}
+                          {entry ? formatDuration(workedMinutes) : "—"}
                           <span className="sr-only">{getMarkLabel(mark)}</span>
                         </td>
                       </tr>
@@ -202,23 +239,13 @@ export default function MonthlyAttendanceDetails({
           </section>
         </div>
 
-        <section className="mt-3 rounded-lg border border-gray-200 bg-white p-3 dark:border-[#3c3c3c] dark:bg-[#242424]">
+        <section className="mt-2 rounded-lg border border-gray-200 bg-white p-3 dark:border-[#3c3c3c] dark:bg-[#242424]">
           <h3 className="mb-3 text-xs font-medium">Overall Working Hours</h3>
           <div className="grid grid-cols-1 gap-3 text-[10px] sm:grid-cols-2">
             <DetailField label="Total Duration" value={formatDuration(totalWorkedMinutes)} />
-            <DetailField label="Expected Hours" value={formatDuration(expectedMinutes)} />
+            <DetailField label="Preferred Working Hours" value={record.preferredWorkingHours} />
           </div>
         </section>
-
-        <div className="mt-3 flex justify-end">
-          <button
-            type="button"
-            onClick={onClose}
-            className="rounded-md border border-gray-300 px-4 py-2 text-xs text-gray-700 hover:bg-gray-50 dark:border-[#555] dark:text-gray-200 dark:hover:bg-[#333]"
-          >
-            Cancel
-          </button>
-        </div>
       </section>
     </div>
   );

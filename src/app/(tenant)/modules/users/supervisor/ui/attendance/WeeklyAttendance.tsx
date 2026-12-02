@@ -10,29 +10,45 @@ type WeeklyTeacher = {
   initials: string;
   employmentType: string;
   classType: "Online" | "Offline";
-  subject: string;
+  position: string;
+  weeklyMarks: DailyMark[];
+  weeklyAttendanceRecords: WeeklyAttendanceEntry[];
+  weeklySummary?: WeeklyAttendanceSummary;
+  preferredWorkingHours: string;
 };
 
-export type DailyMark = "P" | "A" | "L" | "H" | "Off";
+export type DailyMark = "P" | "A" | "L" | "H" | "Off" | "Pending";
+
+export type WeeklyAttendanceEntry = {
+  attendanceDate: string;
+  attendanceStatus?: string | null;
+  attendanceCategory?: string;
+  checkInTime?: string | null;
+  checkInTimeLocal?: string | null;
+  checkOutTime?: string | null;
+  checkOutTimeLocal?: string | null;
+  totalWorkingMinutes?: number;
+  sessions?: Array<{
+    checkInTime?: string | null;
+    checkInTimeLocal?: string | null;
+    checkOutTime?: string | null;
+    checkOutTimeLocal?: string | null;
+    workingMinutes?: number;
+  }>;
+};
+
+export type WeeklyAttendanceSummary = {
+  totalDays?: number;
+  totalWorkingMinutes?: number;
+  totalSalaryAmount?: number;
+};
 
 type WeeklyAttendanceProps = {
   records: WeeklyTeacher[];
   selectedDate: Date;
-  subjectFilter: string;
+  positionFilter: string;
   statusFilter: string;
   onViewDetails: (recordId: number) => void;
-};
-
-const weeklyMarks: Record<number, DailyMark[]> = {
-  1: ["P", "P", "P", "P", "P", "P", "Off"],
-  2: ["P", "P", "A", "P", "P", "P", "Off"],
-  3: ["P", "L", "P", "P", "P", "P", "Off"],
-  4: ["P", "P", "P", "P", "A", "P", "Off"],
-  5: ["P", "P", "P", "P", "A", "P", "Off"],
-  6: ["A", "P", "P", "P", "P", "P", "Off"],
-  7: ["P", "P", "P", "A", "P", "P", "Off"],
-  8: ["P", "P", "L", "P", "P", "P", "Off"],
-  9: ["P", "P", "L", "P", "P", "P", "Off"],
 };
 
 const markStyles: Record<DailyMark, string> = {
@@ -41,6 +57,7 @@ const markStyles: Record<DailyMark, string> = {
   L: "bg-[#fff1dc] text-[#d98a00] dark:bg-[#45371f] dark:text-[#f3c36c]",
   H: "bg-[#ecebfa] text-[#6259a8] dark:bg-[#302e4d] dark:text-[#b6afff]",
   Off: "bg-[#e9e9e9] text-[#777] dark:bg-[#3b3b3b] dark:text-gray-300",
+  Pending: "bg-[#f1f3f5] text-[#687386] dark:bg-[#30343a] dark:text-gray-300",
 };
 
 const legendItems: { mark: DailyMark; label: string }[] = [
@@ -48,6 +65,7 @@ const legendItems: { mark: DailyMark; label: string }[] = [
   { mark: "A", label: "Absent" },
   { mark: "H", label: "Half Day" },
   { mark: "Off", label: "Off" },
+  { mark: "Pending", label: "Pending" },
 ];
 
 export function AttendanceStatusLegend() {
@@ -56,7 +74,7 @@ export function AttendanceStatusLegend() {
       {legendItems.map(({ mark, label }) => (
         <span key={mark} className="flex items-center gap-1.5 text-xs text-[#35415f] dark:text-gray-300">
           <span className={`flex h-4 w-4 items-center justify-center rounded ${markStyles[mark]} text-[9px] font-semibold`}>
-            {mark === "Off" ? "—" : mark}
+            {mark === "Off" ? "—" : mark === "Pending" ? "…" : mark}
           </span>
           {label}
         </span>
@@ -68,7 +86,7 @@ export function AttendanceStatusLegend() {
 export function getWeeklyDates(selectedDate: Date) {
   const start = new Date(selectedDate);
   const daysSinceMonday = (start.getDay() + 6) % 7;
-  start.setDate(start.getDate() - daysSinceMonday - 7);
+  start.setDate(start.getDate() - daysSinceMonday);
   return Array.from({ length: 7 }, (_, index) => {
     const date = new Date(start);
     date.setDate(start.getDate() + index);
@@ -76,14 +94,14 @@ export function getWeeklyDates(selectedDate: Date) {
   });
 }
 
-export function getWeeklyMarks(recordId: number): DailyMark[] {
-  return weeklyMarks[recordId] ?? ["Off", "Off", "Off", "Off", "Off", "Off", "Off"];
+export function getWeeklyMarks(record: Pick<WeeklyTeacher, "weeklyMarks">): DailyMark[] {
+  return record.weeklyMarks;
 }
 
 export default function WeeklyAttendance({
   records,
   selectedDate,
-  subjectFilter,
+  positionFilter,
   statusFilter,
   onViewDetails,
 }: WeeklyAttendanceProps) {
@@ -92,21 +110,22 @@ export default function WeeklyAttendance({
   const pageSize = 10;
   const weekDates = getWeeklyDates(selectedDate);
   const filteredRecords = records.filter((record) => {
-    const marks = getWeeklyMarks(record.id);
-    const matchesSubject = subjectFilter === "All Subjects" || record.subject === subjectFilter;
+    const marks = getWeeklyMarks(record);
+    const matchesPosition = positionFilter === "All Positions" || record.position === positionFilter;
     const matchesStatus =
       statusFilter === "All statuses" ||
-      (statusFilter === "Present" && marks.includes("P")) ||
+      (statusFilter === "Present" && (marks.includes("P") || marks.includes("H"))) ||
       (statusFilter === "Absent" && marks.includes("A")) ||
-      (statusFilter === "Late" && marks.includes("L"));
-    return matchesSubject && matchesStatus;
+      (statusFilter === "Late" && marks.includes("L")) ||
+      (statusFilter === "Not checked in" && marks.includes("Pending"));
+    return matchesPosition && matchesStatus;
   });
   const totalPages = Math.max(1, Math.ceil(filteredRecords.length / pageSize));
   const visibleRecords = filteredRecords.slice((currentPage - 1) * pageSize, currentPage * pageSize);
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [subjectFilter, statusFilter]);
+  }, [positionFilter, statusFilter]);
 
   const renderActions = (recordId: number, name: string) => (
     <div className="relative flex justify-center">
@@ -149,8 +168,8 @@ export default function WeeklyAttendance({
     <>
       <div className="grid gap-2 lg:hidden">
         {visibleRecords.map((record) => {
-          const marks = getWeeklyMarks(record.id);
-          const presentDays = marks.slice(0, 6).filter((mark) => mark === "P").length;
+          const marks = getWeeklyMarks(record);
+          const presentDays = marks.filter((mark) => mark === "P" || mark === "H" || mark === "L").length;
           return (
             <article
               key={record.id}
@@ -164,7 +183,7 @@ export default function WeeklyAttendance({
                   <div className="min-w-0">
                     <p className="truncate text-xs font-medium">{record.name}</p>
                     <p className="truncate text-[10px] text-slate-500 dark:text-gray-400">
-                      {record.employmentType} · {record.classType} · {record.subject}
+                      {record.employmentType} · {record.classType} · {record.position}
                     </p>
                   </div>
                 </div>
@@ -182,7 +201,7 @@ export default function WeeklyAttendance({
                         {new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(date)}
                       </span>
                       <span className={`flex h-7 w-full max-w-9 items-center justify-center rounded text-[10px] font-medium ${markStyles[mark]}`}>
-                        {mark === "Off" ? "—" : mark}
+                        {mark === "Off" ? "—" : mark === "Pending" ? "…" : mark}
                       </span>
                     </div>
                   );
@@ -214,7 +233,7 @@ export default function WeeklyAttendance({
               <th className="truncate px-3 font-medium">Teacher Name</th>
               <th className="truncate px-3 font-medium">Employment Type</th>
               <th className="truncate px-3 font-medium">Class Type</th>
-              <th className="truncate px-3 font-medium">Subject</th>
+              <th className="truncate px-3 font-medium">Position</th>
               {weekDates.map((date) => (
                 <th key={date.toISOString()} className="whitespace-nowrap px-0.5 text-center font-medium">
                   {new Intl.DateTimeFormat("en-US", { weekday: "short" }).format(date)}{" "}
@@ -227,8 +246,8 @@ export default function WeeklyAttendance({
           </thead>
           <tbody>
             {visibleRecords.map((record, rowIndex) => {
-              const marks = getWeeklyMarks(record.id);
-              const presentDays = marks.slice(0, 6).filter((mark) => mark === "P").length;
+              const marks = getWeeklyMarks(record);
+              const presentDays = marks.filter((mark) => mark === "P" || mark === "H" || mark === "L").length;
               return (
                 <tr
                   key={record.id}
@@ -250,11 +269,11 @@ export default function WeeklyAttendance({
                   <td className={`truncate whitespace-nowrap px-3 font-medium ${record.classType === "Online" ? "text-[#536CBC]" : "text-[#00A846]"}`}>
                     {record.classType}
                   </td>
-                  <td className="truncate whitespace-nowrap px-3">{record.subject}</td>
+                  <td className="truncate whitespace-nowrap px-3">{record.position}</td>
                   {marks.map((mark, index) => (
                     <td key={`${record.id}-${index}`} className="px-0.5 text-center">
                       <span className={`mx-auto flex h-6 w-6 items-center justify-center rounded-md text-[10px] font-medium ${markStyles[mark]}`}>
-                        {mark === "Off" ? "—" : mark}
+                        {mark === "Off" ? "—" : mark === "Pending" ? "…" : mark}
                       </span>
                     </td>
                   ))}

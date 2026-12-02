@@ -11,6 +11,7 @@ import {
   FiPlus,
   FiX,
 } from "react-icons/fi";
+import { TbCancel } from "react-icons/tb";
 import { FaTelegramPlane } from "react-icons/fa";
 import { GrAttachment } from "react-icons/gr";
 import { motion } from "framer-motion";
@@ -73,6 +74,12 @@ const isImageAttachment = (attachment: ChatMessage["attachment"]) =>
     attachment.type.toLowerCase().startsWith("image/") ||
     /\.(avif|bmp|gif|heic|heif|jpe?g|png|svg|tiff?|webp)$/i.test(attachment.name)
   ));
+
+const getReplyPreviewText = (message: ChatMessage) => {
+  if (message.message) return message.message;
+  if (!message.attachment) return "Message";
+  return isImageAttachment(message.attachment) ? "Image" : message.attachment.name;
+};
 
 function ChatImageAttachment({
   attachment,
@@ -191,16 +198,22 @@ function MessageInfoModal({
   authToken,
   onClose,
   formatMessageTime,
+  onOpenImage,
+  onOpenAttachment,
 }: {
   message: ChatMessage;
   userId: string;
   authToken: string;
   onClose: () => void;
   formatMessageTime: (date: string) => string;
+  onOpenImage: (src: string, name: string) => void;
+  onOpenAttachment: (url: string) => Promise<void>;
 }) {
   const [users, setUsers] = useState<SeenUser[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const attachment = message.attachment;
+  const hasImageAttachment = Boolean(attachment && isImageAttachment(attachment));
 
   useEffect(() => {
     const controller = new AbortController();
@@ -247,9 +260,48 @@ function MessageInfoModal({
           </button>
         </div>
         <div className="space-y-5 p-5">
-          <div className="ml-auto max-w-[88%] rounded-xl rounded-br-sm bg-[#576CBC] px-3.5 py-3 text-white shadow-sm">
-            <p className="whitespace-pre-wrap break-words text-[13px] leading-5">{message.message || "Attachment"}</p>
-            <p className="mt-2 text-right text-[10px] text-white/75">{formatMessageTime(message.createdAt)}</p>
+          <div className={`ml-auto max-w-[88%] ${hasImageAttachment
+            ? ""
+            : "rounded-xl rounded-br-sm bg-[#576CBC] px-3.5 py-3 text-white shadow-sm"}`}>
+            {message.message && (
+              <p className={`whitespace-pre-wrap break-words text-[13px] leading-5 ${hasImageAttachment
+                ? "mb-2 rounded-xl rounded-br-sm bg-[#576CBC] px-3.5 py-3 text-white shadow-sm"
+                : ""}`}>
+                {message.message}
+              </p>
+            )}
+            {attachment ? (
+              isImageAttachment(attachment) ? (
+                <ChatImageAttachment
+                  attachment={attachment}
+                  authToken={authToken}
+                  onOpen={(src) => onOpenImage(src, attachment.name)}
+                  onFallback={() => {
+                    if (attachment.url) void onOpenAttachment(attachment.url);
+                  }}
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (attachment.url) void onOpenAttachment(attachment.url);
+                  }}
+                  disabled={!attachment.url}
+                  className="mt-2 flex w-full max-w-[260px] items-center gap-2 rounded-md bg-white/15 px-2.5 py-2 text-left text-[11px] transition hover:bg-white/20 disabled:cursor-default disabled:opacity-70"
+                >
+                  <GrAttachment size={13} className="shrink-0" />
+                  <span className="min-w-0 flex-1 truncate">{attachment.name}</span>
+                  {attachment.size > 0 && <span className="shrink-0 opacity-70">{formatFileSize(attachment.size)}</span>}
+                </button>
+              )
+            ) : !message.message ? (
+              <p className="text-[13px] leading-5">Attachment</p>
+            ) : null}
+            <p className={`mt-2 text-right text-[10px] ${hasImageAttachment
+              ? "text-[#9299A5] dark:text-[#A0A0A0]"
+              : "text-white/75"}`}>
+              {formatMessageTime(message.createdAt)}
+            </p>
           </div>
           <section className="border-t border-[#ECEEF2] pt-4 dark:border-[#3B4048]">
             <div className="mb-2 flex items-center justify-between">
@@ -756,7 +808,7 @@ export default function ChatPanel({
                             <div className={`inline-block ${imageOnlyMessage
                               ? ""
                               : `rounded-2xl px-3 py-2 ${message.isDeleted
-                              ? "rounded-bl-md rounded-br-md border border-dashed border-[#D5D9E2] bg-transparent dark:border-[#555]"
+                              ? "rounded-bl-md rounded-br-md border border-[#E4E6EB] bg-[#F5F6F8] dark:border-[#424242] dark:bg-[#2B2B2B]"
                               : isMine
                                 ? "rounded-br-md bg-[#576CBC] text-white"
                                 : "rounded-bl-md border border-[#EEEEEE] bg-white text-[#252B3A] dark:border-[#333] dark:bg-[#242424] dark:text-[#E2E2E2]"}`}`}>
@@ -770,7 +822,7 @@ export default function ChatPanel({
                               )}
                               {message.isDeleted ? (
                                 <p className="flex items-center gap-1.5 text-[12px] italic leading-[18px] text-[#9B9FA8] dark:text-[#8a8a8a]">
-                                  <FiX size={12} />
+                                  <TbCancel size={12} />
                                   {deletedLabel}
                                 </p>
                               ) : (
@@ -877,8 +929,8 @@ export default function ChatPanel({
             {replyTo && (
               <div className="mb-2 flex items-start justify-between gap-2 rounded-md border-l-2 border-[#576CBC] bg-[#F4F6FB] px-3 py-2 dark:bg-[#2c2c2c]">
                 <div className="min-w-0 flex-1">
-                  <p className="text-[10px] font-semibold text-[#576CBC]">Replying to {replyTo.senderName}</p>
-                  <p className="truncate text-[11px] text-[#555D70] dark:text-[#C5C7CE]">{replyTo.message}</p>
+                  <p className="text-[10px] font-semibold text-[#576CBC]">Replying to</p>
+                  <p className="truncate text-[11px] text-[#555D70] dark:text-[#C5C7CE]">{getReplyPreviewText(replyTo)}</p>
                 </div>
                 <button type="button" onClick={() => setReplyTo(null)} aria-label="Cancel reply" className="text-[#7C8492] hover:text-[#252B3A] dark:hover:text-white">
                   <FiX size={14} />
@@ -932,6 +984,8 @@ export default function ChatPanel({
               authToken={authToken}
               onClose={() => setInfoMessage(null)}
               formatMessageTime={formatMessageTime}
+              onOpenImage={(src, name) => setLightboxImage({ src, name })}
+              onOpenAttachment={handleOpenAttachment}
             />
           )}
           {lightboxImage && (

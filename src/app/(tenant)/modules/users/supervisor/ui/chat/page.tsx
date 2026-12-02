@@ -652,6 +652,7 @@ export default function SupervisorChatPage() {
         formData.append("senderRole", payload.senderRole);
         formData.append("messageType", payload.messageType);
         formData.append("message", payload.message);
+        if (replyTo) formData.append("replyTo", JSON.stringify(replyTo));
         formData.append("attachments", file, file.name);
         requestBody = formData;
       } else {
