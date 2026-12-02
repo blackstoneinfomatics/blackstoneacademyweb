@@ -584,9 +584,39 @@ export default function AttendancePage() {
           </div>
 
           {attendanceLoading ? (
-            <p className="rounded-lg bg-white px-4 py-10 text-center text-sm text-gray-500 dark:bg-[#222] dark:text-gray-400">
-              Loading attendance...
-            </p>
+            <div
+              role="status"
+              aria-live="polite"
+              aria-busy="true"
+              className="overflow-hidden rounded-lg border border-[#e5e9f2] bg-white dark:border-[#3c3c3c] dark:bg-[#222]"
+            >
+              <div className="flex items-center gap-3 border-b border-[#edf0f7] px-4 py-3 dark:border-[#3c3c3c]">
+                <span className="h-5 w-5 animate-spin rounded-full border-[3px] border-[#576CBC]/20 border-t-[#576CBC]" />
+                <div>
+                  <p className="text-sm font-medium text-[#25314d] dark:text-gray-200">
+                    Loading {activeView.toLowerCase()} attendance
+                  </p>
+                </div>
+              </div>
+              <div aria-hidden="true" className="animate-pulse">
+                <div className="h-10 bg-[#4D6992]/10 dark:bg-white/5" />
+                {[0, 1, 2].map((row) => (
+                  <div
+                    key={row}
+                    className="grid grid-cols-4 items-center gap-4 border-t border-[#edf0f7] px-4 py-4 dark:border-[#3c3c3c] sm:grid-cols-6 lg:grid-cols-8"
+                  >
+                    <span className="h-3 w-24 rounded bg-[#e6eaf2] dark:bg-[#3b3b3b]" />
+                    <span className="h-3 w-16 rounded bg-[#eef1f6] dark:bg-[#343434]" />
+                    <span className="h-3 w-12 rounded bg-[#eef1f6] dark:bg-[#343434]" />
+                    <span className="h-6 w-8 rounded bg-[#eef1f6] dark:bg-[#343434]" />
+                    <span className="hidden h-6 w-8 rounded bg-[#eef1f6] dark:bg-[#343434] sm:block" />
+                    <span className="hidden h-6 w-8 rounded bg-[#eef1f6] dark:bg-[#343434] sm:block" />
+                    <span className="hidden h-3 w-16 rounded bg-[#eef1f6] dark:bg-[#343434] lg:block" />
+                    <span className="hidden h-6 w-8 rounded bg-[#eef1f6] dark:bg-[#343434] lg:block" />
+                  </div>
+                ))}
+              </div>
+            </div>
           ) : attendanceError ? (
             <p role="alert" className="rounded-lg bg-white px-4 py-10 text-center text-sm text-red-600 dark:bg-[#222] dark:text-red-400">
               {attendanceError}
