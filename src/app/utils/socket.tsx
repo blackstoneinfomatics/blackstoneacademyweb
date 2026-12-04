@@ -9,10 +9,6 @@ let subscribedUserId: string | null = null;
 const SOCKET_URL = environment.baseURL;
 
 export const getSocket = (userId: string): Socket => {
-  if (!userId) {
-    throw new Error("userId is required to initialize socket");
-  }
-
   if (!socket) {
     socket = io(SOCKET_URL, {
       transports: ["websocket"],
@@ -41,11 +37,12 @@ export const getSocket = (userId: string): Socket => {
   }
 
   // Track the current user associated with this socket.
-  if (subscribedUserId !== userId) {
-    subscribedUserId = userId;
+  const normalizedUserId = userId?.trim();
+  if (normalizedUserId && subscribedUserId !== normalizedUserId) {
+    subscribedUserId = normalizedUserId;
 
     if (socket.connected) {
-      socket.emit("subscribe", userId);
+      socket.emit("subscribe", normalizedUserId);
     }
   }
 
