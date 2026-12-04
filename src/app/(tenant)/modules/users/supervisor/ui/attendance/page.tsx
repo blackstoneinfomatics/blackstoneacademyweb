@@ -142,6 +142,25 @@ function dateKey(date: Date) {
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
 }
 
+function getPeriodStart(date: Date, view: AttendanceView) {
+  const start = new Date(date);
+  if (view === "Weekly") {
+    start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+  } else if (view === "Monthly") {
+    start.setDate(1);
+  }
+  start.setHours(0, 0, 0, 0);
+  return start;
+}
+
+function isCurrentOrFuturePeriod(date: Date, view: AttendanceView) {
+  return dateKey(getPeriodStart(date, view)) >= dateKey(getPeriodStart(new Date(), view));
+}
+
+function isFuturePeriod(date: Date, view: AttendanceView) {
+  return dateKey(getPeriodStart(date, view)) > dateKey(getPeriodStart(new Date(), view));
+}
+
 function parseDate(date: string | undefined) {
   if (!date) return null;
   const [year, month, day] = date.slice(0, 10).split("-").map(Number);
@@ -228,6 +247,13 @@ export default function AttendancePage() {
   const [selectedDate, setSelectedDate] = useState(new Date());
   const [selectedPosition, setSelectedPosition] = useState("All Positions");
   const [selectedStatus, setSelectedStatus] = useState("All statuses");
+  const [selectedTeacherName, setSelectedTeacherName] = useState("");
+  const [selectedEmploymentType, setSelectedEmploymentType] = useState("All employment types");
+  const [selectedClassType, setSelectedClassType] = useState("All class types");
+  const [draftTeacherName, setDraftTeacherName] = useState("");
+  const [draftEmploymentType, setDraftEmploymentType] = useState("All employment types");
+  const [draftClassType, setDraftClassType] = useState("All class types");
+  const [draftStatus, setDraftStatus] = useState("All statuses");
   const [currentPage, setCurrentPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [openActionId, setOpenActionId] = useState<number | null>(null);
@@ -425,10 +451,24 @@ export default function AttendancePage() {
     () => Array.from(new Set(attendanceRecords.map((record) => record.position))),
     [attendanceRecords],
   );
-  const filteredRecords = attendanceRecords.filter(
+  const employmentTypes = useMemo(
+    () => Array.from(new Set(attendanceRecords.map((record) => record.employmentType).filter((type) => type !== "—"))),
+    [attendanceRecords],
+  );
+  const classTypes = useMemo(
+    () => Array.from(new Set(attendanceRecords.map((record) => record.classType))),
+    [attendanceRecords],
+  );
+  const attendanceFilteredRecords = attendanceRecords.filter(
+    (record) =>
+      (!selectedTeacherName || record.name.toLowerCase().includes(selectedTeacherName.trim().toLowerCase())) &&
+      (selectedEmploymentType === "All employment types" || record.employmentType === selectedEmploymentType) &&
+      (selectedClassType === "All class types" || record.classType === selectedClassType),
+  );
+  const filteredRecords = attendanceFilteredRecords.filter(
     (record) =>
       (selectedPosition === "All Positions" || record.position === selectedPosition) &&
-      (selectedStatus === "All statuses" || record.status === selectedStatus),
+      (activeView !== "Daily" || selectedStatus === "All statuses" || record.status === selectedStatus),
   );
   const totalPages = Math.max(1, Math.ceil(filteredRecords.length / pageSize));
   const visibleRecords = filteredRecords.slice(
@@ -438,7 +478,15 @@ export default function AttendancePage() {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [activeView, attendanceData, selectedPosition, selectedStatus]);
+  }, [
+    activeView,
+    attendanceData,
+    selectedPosition,
+    selectedStatus,
+    selectedTeacherName,
+    selectedEmploymentType,
+    selectedClassType,
+  ]);
 
   const changeDate = (direction: -1 | 1) => {
     setSelectedDate((currentDate) => {
@@ -456,6 +504,7 @@ export default function AttendancePage() {
         ).getDate();
         nextDate.setDate(Math.min(dayOfMonth, lastDayOfMonth));
       }
+      if (direction > 0 && isFuturePeriod(nextDate, activeView)) return currentDate;
       return nextDate;
     });
   };
@@ -507,8 +556,9 @@ export default function AttendancePage() {
                 <button
                   type="button"
                   aria-label="Next period"
+                  disabled={isCurrentOrFuturePeriod(selectedDate, activeView)}
                   onClick={() => changeDate(1)}
-                  className="rounded p-1 text-[#40516f] hover:bg-[#f1f3f8] dark:text-gray-300 dark:hover:bg-[#3b3b3b]"
+                  className="rounded p-1 text-[#40516f] hover:bg-[#f1f3f8] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent dark:text-gray-300 dark:hover:bg-[#3b3b3b] dark:disabled:hover:bg-transparent"
                 >
                   <ChevronRight size={17} />
                 </button>
@@ -518,43 +568,131 @@ export default function AttendancePage() {
                 <button
                   type="button"
                   aria-expanded={filtersOpen}
-                  onClick={() => setFiltersOpen((open) => !open)}
+                  onClick={() => {
+                    if (!filtersOpen) {
+                      setDraftTeacherName(selectedTeacherName);
+                      setDraftEmploymentType(selectedEmploymentType);
+                      setDraftClassType(selectedClassType);
+                      setDraftStatus(selectedStatus);
+                    }
+                    setFiltersOpen((open) => !open);
+                  }}
                   className="flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-[#edf0f7] bg-white px-3 text-xs text-[#25314d] hover:bg-[#f8f9fc] dark:border-[#404040] dark:bg-[#292929] dark:text-gray-200 dark:hover:bg-[#333] sm:w-auto"
                 >
                   <SlidersHorizontal size={14} />
                   Filter
                 </button>
                 {filtersOpen && (
-                  <div className="absolute right-0 z-20 mt-2 w-52 rounded-lg border border-gray-100 bg-white p-3 shadow-lg dark:border-[#444] dark:bg-[#292929]">
-                    <label className="mb-1 block text-xs font-medium text-gray-600 dark:text-gray-300" htmlFor="attendance-status-filter">
-                      Attendance status
-                    </label>
-                    <select
-                      id="attendance-status-filter"
-                      value={selectedStatus}
-                      onChange={(event) => {
-                        setSelectedStatus(event.target.value);
-                        setCurrentPage(1);
-                      }}
-                      className="w-full rounded-md border border-gray-200 bg-white px-2 py-2 text-xs text-gray-700 outline-none focus:border-[#576CBC] dark:border-[#4a4a4a] dark:bg-[#202020] dark:text-gray-200"
+                  <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/20 p-4">
+                    <section
+                      aria-labelledby="attendance-filter-title"
+                      aria-modal="true"
+                      className="w-full max-w-[350px] rounded-lg bg-white p-2 shadow-xl"
+                      role="dialog"
                     >
-                      <option>All statuses</option>
-                      <option>Present</option>
-                      <option>Absent</option>
-                      <option>Late</option>
-                      <option>Not checked in</option>
-                    </select>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedStatus("All statuses");
-                        setCurrentPage(1);
-                        setFiltersOpen(false);
-                      }}
-                      className="mt-2 text-xs font-medium text-[#576CBC] hover:underline"
-                    >
-                      Clear filter
-                    </button>
+                      <div className="rounded-lg bg-white p-3 dark:bg-[#292929]">
+                        <h2 id="attendance-filter-title" className="mb-3 text-base font-semibold text-[#17213b] dark:text-gray-100">
+                          Filter
+                        </h2>
+                        <div className="space-y-3 rounded-xl border border-[#dce1ea] p-3 dark:border-[#444]">
+                          <div>
+                            <label className="mb-1 block text-sm font-medium text-[#17213b] dark:text-gray-200" htmlFor="attendance-teacher-filter">
+                              Teacher Name
+                            </label>
+                            <input
+                              id="attendance-teacher-filter"
+                              type="text"
+                              value={draftTeacherName}
+                              onChange={(event) => setDraftTeacherName(event.target.value)}
+                              placeholder="Enter teacher name"
+                              className="h-7 w-full rounded border border-[#dce1ea] bg-white px-2 text-[11px] text-[#52607d] outline-none focus:border-[#576CBC] dark:border-[#4a4a4a] dark:bg-[#202020] dark:text-gray-200"
+                            />
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-sm font-medium text-[#17213b] dark:text-gray-200" htmlFor="attendance-employment-filter">
+                              Employment Type
+                            </label>
+                            <select
+                              id="attendance-employment-filter"
+                              value={draftEmploymentType}
+                              onChange={(event) => setDraftEmploymentType(event.target.value)}
+                              className="h-7 w-full rounded border border-[#dce1ea] bg-white px-2 text-[11px] text-[#52607d] outline-none focus:border-[#576CBC] dark:border-[#4a4a4a] dark:bg-[#202020] dark:text-gray-200"
+                            >
+                              <option>All employment types</option>
+                              {employmentTypes.map((type) => <option key={type}>{type}</option>)}
+                            </select>
+                          </div>
+                          <div>
+                            <label className="mb-1 block text-sm font-medium text-[#17213b] dark:text-gray-200" htmlFor="attendance-class-filter">
+                              Class Type
+                            </label>
+                            <select
+                              id="attendance-class-filter"
+                              value={draftClassType}
+                              onChange={(event) => setDraftClassType(event.target.value)}
+                              className="h-7 w-full rounded border border-[#dce1ea] bg-white px-2 text-[11px] text-[#52607d] outline-none focus:border-[#576CBC] dark:border-[#4a4a4a] dark:bg-[#202020] dark:text-gray-200"
+                            >
+                              <option>All class types</option>
+                              {classTypes.map((type) => <option key={type}>{type}</option>)}
+                            </select>
+                          </div>
+                          {activeView === "Daily" && (
+                            <div>
+                              <label className="mb-1 block text-sm font-medium text-[#17213b] dark:text-gray-200" htmlFor="attendance-status-filter">
+                                Status
+                              </label>
+                              <select
+                                id="attendance-status-filter"
+                                value={draftStatus}
+                                onChange={(event) => setDraftStatus(event.target.value)}
+                                className="h-7 w-full rounded border border-[#dce1ea] bg-white px-2 text-[11px] text-[#52607d] outline-none focus:border-[#576CBC] dark:border-[#4a4a4a] dark:bg-[#202020] dark:text-gray-200"
+                              >
+                                <option>All statuses</option>
+                                <option>Present</option>
+                                <option>Absent</option>
+                                <option>Late</option>
+                                <option>Not checked in</option>
+                              </select>
+                            </div>
+                          )}
+                        </div>
+                        <div className="mt-3 flex justify-end gap-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDraftTeacherName("");
+                              setDraftEmploymentType("All employment types");
+                              setDraftClassType("All class types");
+                              setDraftStatus("All statuses");
+                              setSelectedTeacherName("");
+                              setSelectedEmploymentType("All employment types");
+                              setSelectedClassType("All class types");
+                              setSelectedStatus("All statuses");
+                              setSelectedPosition("All Positions");
+                              setCurrentPage(1);
+                              setFiltersOpen(false);
+                            }}
+                            className="h-8 min-w-[86px] rounded-md border border-[#576CBC] bg-[#f0f2fa] px-4 text-[11px] font-semibold text-[#576CBC] hover:bg-[#e6e9f5] dark:bg-[#292929] dark:hover:bg-[#333]"
+                          >
+                            Reset
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedTeacherName(draftTeacherName.trim());
+                              setSelectedEmploymentType(draftEmploymentType);
+                              setSelectedClassType(draftClassType);
+                              setSelectedStatus(draftStatus);
+                              setCurrentPage(1);
+                              setFiltersOpen(false);
+                            }}
+                            className="h-8 min-w-[100px] rounded-md bg-[#576CBC] px-4 text-[11px] font-semibold text-white hover:bg-[#495da9]"
+                          >
+                            Submit
+                          </button>
+                        </div>
+                      </div>
+                    </section>
                   </div>
                 )}
               </div>
@@ -623,10 +761,10 @@ export default function AttendancePage() {
             </p>
           ) : activeView === "Weekly" ? (
             <WeeklyAttendance
-              records={attendanceRecords}
+              records={attendanceFilteredRecords}
               selectedDate={selectedDate}
               positionFilter={selectedPosition}
-              statusFilter={selectedStatus}
+              statusFilter="All statuses"
               onViewDetails={(recordId) => {
                 const record = attendanceRecords.find((item) => item.id === recordId);
                 if (record) {
@@ -637,10 +775,10 @@ export default function AttendancePage() {
             />
           ) : activeView === "Monthly" ? (
             <MonthlyAttendance
-              records={attendanceRecords}
+              records={attendanceFilteredRecords}
               selectedDate={selectedDate}
               positionFilter={selectedPosition}
-              statusFilter={selectedStatus}
+              statusFilter="All statuses"
               onViewDetails={(recordId) => {
                 const record = attendanceRecords.find((item) => item.id === recordId);
                 if (record) {

@@ -60,6 +60,26 @@ const markStyles: Record<MonthlyMark, string> = {
   Pending: "bg-[#f1f3f5] text-[#687386] dark:bg-[#30343a] dark:text-gray-300",
 };
 
+function getClassTypeBadgeStyle(classType: MonthlyTeacher["classType"]) {
+  return classType === "Online"
+    ? "bg-[#e8edff] text-[#536CBC] dark:bg-[#252f52] dark:text-[#aebdff]"
+    : "bg-[#fff0e5] text-[#c45b12] dark:bg-[#462f20] dark:text-[#ffb77f]";
+}
+
+function getEmploymentTypeStyle(employmentType: string) {
+  const normalizedType = employmentType.toLowerCase().replace(/[-_]/g, " ");
+  if (normalizedType.includes("half")) {
+    return "text-[#c27a00] dark:text-[#f3c36c]";
+  }
+  if (normalizedType.includes("hourly")) {
+    return "text-[#7b4ab3] dark:text-[#c7a2f0]";
+  }
+  if (normalizedType.includes("full")) {
+    return "text-[#258342] dark:text-[#89d99d]";
+  }
+  return "text-slate-500 dark:text-gray-400";
+}
+
 export function getMonthlyMarks(record: Pick<MonthlyTeacher, "monthlyMarks">): MonthlyMark[] {
   return record.monthlyMarks;
 }
@@ -239,9 +259,19 @@ export default function MonthlyAttendance({
             >
               <div className="mb-3 flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <p className="truncate text-sm font-medium">{record.name}</p>
-                  <p className="truncate text-[10px] text-slate-500 dark:text-gray-400">
-                    {record.position} · {record.employmentType}
+                  <div className="flex min-w-0 items-center gap-1">
+                    <p className="truncate text-sm font-medium">{record.name}</p>
+                    <span
+                      className={`shrink-0 rounded px-1.5 py-0.5 text-[9px] ${getClassTypeBadgeStyle(record.classType)}`}
+                    >
+                      {record.classType}
+                    </span>
+                  </div>
+                  <p className="flex min-w-0 items-center gap-1 truncate text-[10px] text-slate-500 dark:text-gray-400">
+                    <span className="truncate">{record.position}</span>
+                    <span className={`shrink-0 font-medium ${getEmploymentTypeStyle(record.employmentType)}`}>
+                      {record.employmentType}
+                    </span>
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center gap-2">
@@ -335,9 +365,17 @@ export default function MonthlyAttendance({
                   }`}
                 >
                   <td className="truncate px-3">
-                    <p className="truncate text-xs">{record.name}</p>
-                    <p className="truncate text-[10px] text-slate-500 dark:text-gray-400">
-                      {record.position} <span className="font-normal text-[10px] text-slate-500 dark:text-gray-400">
+                    <div className="flex min-w-0 items-center gap-1">
+                      <p className="truncate text-xs">{record.name}</p>
+                      <span
+                        className={`shrink-0 rounded px-1 py-0.5 text-[8px] ${getClassTypeBadgeStyle(record.classType)}`}
+                      >
+                        {record.classType}
+                      </span>
+                    </div>
+                    <p className="flex min-w-0 items-center gap-1 truncate text-[10px] text-slate-500 dark:text-gray-400">
+                      <span className="truncate">{record.position}</span>
+                      <span className={`shrink-0 font-medium ${getEmploymentTypeStyle(record.employmentType)}`}>
                         {record.employmentType}
                       </span>
                     </p>
