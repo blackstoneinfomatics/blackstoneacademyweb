@@ -575,6 +575,10 @@ const fetchNotifications = async (token: string) => {
 
                 <button
                   type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    router.push("/modules/users/supervisor/ui/profile");
+                  }}
                   className="mt-2 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-[#34415F] dark:text-gray-200"
                 >
                   <User className="h-4 w-4 fill-[#586FC0] text-[#586FC0]" />

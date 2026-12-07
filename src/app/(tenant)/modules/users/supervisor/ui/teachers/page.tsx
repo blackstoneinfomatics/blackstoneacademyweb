@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from "react";
 import Image from "next/image";
-import { ChevronDown, MoreVertical, Search } from "lucide-react";
+import { ChevronDown, Link2, MoreVertical, Search } from "lucide-react";
 import { FaStar } from "react-icons/fa";
 import { useRouter } from "next/navigation";
 import BaseLayout3 from "@/app/(tenant)/modules/users/supervisor/components/BaseLayout3";
@@ -12,25 +12,366 @@ import { MdTune } from "react-icons/md";
 import { AppApiEndpoints } from "@/app/_components/contents/api-endpoints";
 
 const demoFeedbacks = [
-  { id: "GRP UX-A1", review: "grp-ux-a1", teacher: "Samantha Neil", feedback: "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor int.", className: "Tajweed Masterclass", date: "25 Jan 2026", courseType: "UI/Ux Designer · Online", rating: 5 },
-  { id: "INDL UX-A1", review: "indl-ux-a1", teacher: "Harry Potter", feedback: "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor int.", className: "Tajweed Masterclass", date: "25 Jan 2026", courseType: "UI/Ux Designer · Online", rating: 5 },
-  { id: "GRP UX-A1", review: "grp-ux-a1", teacher: "Samantha Neil", feedback: "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor int.", className: "Tajweed Masterclass", date: "25 Jan 2026", courseType: "UI/Ux Designer · Online", rating: 4 },
-  { id: "INDL UX-A1", review: "indl-ux-a1", teacher: "Harry Potter", feedback: "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor int.", className: "Tajweed Masterclass", date: "25 Jan 2026", courseType: "UI/Ux Designer · Online", rating: 4 },
-  { id: "GRP UX-A1", review: "grp-ux-a1", teacher: "Samantha Neil", feedback: "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor int.", className: "Tajweed Masterclass", date: "25 Jan 2026", courseType: "UI/Ux Designer · Online", rating: 5 },
-  { id: "GRP UX-A1", review: "grp-ux-a1", teacher: "Samantha Neil", feedback: "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor int.", className: "Tajweed Masterclass", date: "25 Jan 2026", courseType: "UI/Ux Designer · Online", rating: 4 },
-  { id: "INDL UX-A1", review: "indl-ux-a1", teacher: "Harry Potter", feedback: "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor int.", className: "Tajweed Masterclass", date: "25 Jan 2026", courseType: "UI/Ux Designer · Online", rating: 5 },
-  { id: "GRP UX-A1", review: "grp-ux-a1", teacher: "Samantha Neil", feedback: "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor int.", className: "Tajweed Masterclass", date: "25 Jan 2026", courseType: "UI/Ux Designer · Online", rating: 4 },
-  { id: "INDL UX-A1", review: "indl-ux-a1", teacher: "Harry Potter", feedback: "Lorem ipsum dolor sit amet, consectetur adipiscing elit, sed do eiusmod tempor int.", className: "Tajweed Masterclass", date: "25 Jan 2026", courseType: "UI/Ux Designer · Online", rating: 5 },
+  { id: "GRP UX-A1", review: "grp-ux-a1", teacher: "Samantha Neil", feedback: "The teacher explains every topic clearly and makes the class very interactive.", className: "Graphic Design", date: "25 Jan 2026", courseType: "UI/UX Designer · Online", rating: 5 },
+  { id: "INDL UX-A1", review: "indl-ux-a1", teacher: "Harry Potter", feedback: "The teacher explains every topic clearly and makes the class very interactive.", className: "Graphic Design", date: "25 Jan 2026", courseType: "UI/UX Designer · Online", rating: 5 },
+  { id: "GRP UX-A1", review: "grp-ux-a1", teacher: "Samantha Neil", feedback: "The teacher explains every topic clearly and makes the class very interactive.", className: "Graphic Design", date: "25 Jan 2026", courseType: "UI/UX Designer · Online", rating: 4 },
+  { id: "INDL UX-A1", review: "indl-ux-a1", teacher: "Harry Potter", feedback: "The teacher explains every topic clearly and makes the class very interactive.", className: "Graphic Design", date: "25 Jan 2026", courseType: "UI/UX Designer · Online", rating: 4 },
+  { id: "GRP UX-A1", review: "grp-ux-a1", teacher: "Samantha Neil", feedback: "The teacher explains every topic clearly and makes the class very interactive.", className: "Graphic Design", date: "25 Jan 2026", courseType: "UI/UX Designer · Online", rating: 5 },
+  { id: "INDL UX-A1", review: "indl-ux-a1", teacher: "Harry Potter", feedback: "The teacher explains every topic clearly and makes the class very interactive.", className: "Graphic Design", date: "25 Jan 2026", courseType: "UI/UX Designer · Online", rating: 4 },
+  { id: "INDL UX-A1", review: "indl-ux-a1", teacher: "Harry Potter", feedback: "The teacher explains every topic clearly and makes the class very interactive.", className: "Graphic Design", date: "25 Jan 2026", courseType: "UI/UX Designer · Online", rating: 5 },
+  { id: "GRP UX-A1", review: "grp-ux-a1", teacher: "Samantha Neil", feedback: "The teacher explains every topic clearly and makes the class very interactive.", className: "Graphic Design", date: "25 Jan 2026", courseType: "UI/UX Designer · Online", rating: 4 },
+  { id: "INDL UX-A1", review: "indl-ux-a1", teacher: "Harry Potter", feedback: "The teacher explains every topic clearly and makes the class very interactive.", className: "Graphic Design", date: "25 Jan 2026", courseType: "UI/UX Designer · Online", rating: 5 },
+].map((feedback) => ({
+  ...feedback,
+  classType: feedback.id.startsWith("GRP") ? "GROUPCLASS" : "ONETOONE",
+  batchName: "Batch UX-A1",
+  courseName: "Graphic Design",
+  classMode: "Online",
+  classTopic: "Video Editing",
+  studentName: feedback.id.startsWith("INDL") ? "Harry Potter" : "Arjun Kumar",
+  studentId: "TCH-1001",
+}));
+
+type SampleStudent = {
+  name: string;
+  id: string;
+  status: "Present" | "Absent";
+  program?: string;
+  email?: string;
+  phone?: string;
+};
+
+type ScheduleSnapshot = {
+  classMode: string;
+  startDate: string;
+  startTime: string[];
+  endTime: string[];
+  duration: string;
+  platform: string;
+  meetingLink: string;
+};
+
+type SampleSchedule = {
+  _id: string;
+  classId: string;
+  teacher: { teacherName: string };
+  course: { courseName: string };
+  sessionClassType: string;
+  classType?: string;
+  classTypeName?: string;
+  subject: string;
+  startDate: string;
+  startTime: string[];
+  endTime: string[];
+  classMode: string;
+  classLink?: string;
+  showJoin?: boolean;
+  scheduleStatus: string;
+  batchName?: string;
+  duration?: string;
+  platform?: string;
+  meetingLink?: string;
+  description?: string;
+  students?: SampleStudent[];
+  attendanceCount?: number;
+  totalStudents?: number;
+  studentInfo?: SampleStudent;
+  firstSchedule?: ScheduleSnapshot;
+  rescheduleReason?: string;
+  cancellationReason?: string;
+};
+
+const sampleSchedules: SampleSchedule[] = [
+  { _id: "sample-1", classId: "GRP UX-A1", teacher: { teacherName: "Arjun Kumar" }, course: { courseName: "Graphic Design" }, sessionClassType: "GROUPCLASS", subject: "Video Editing Basics", startDate: "2026-01-25", startTime: ["09:00"], endTime: ["10:00"], classMode: "Online", showJoin: true, scheduleStatus: "Ongoing", batchName: "Batch UX-A1", duration: "35 Minutes", platform: "Google Meet", meetingLink: "meet.google.com/abc-defg-hij", description: "Introduction to video editing tools and basic editing techniques.", attendanceCount: 12, totalStudents: 34, students: [{ name: "Brandon Brodrie", id: "TCH-1001", status: "Present" }, { name: "Brandon Brodrie", id: "TCH-1002", status: "Present" }, { name: "Brandon Brodrie", id: "TCH-1003", status: "Present" }, { name: "Brandon Brodrie", id: "TCH-1004", status: "Absent" }] },
+  { _id: "sample-2", classId: "INDL UX-A1", teacher: { teacherName: "Priya Devi" }, course: { courseName: "UI/UX Design" }, sessionClassType: "ONETOONE", subject: "UI/UX Fundamentals", startDate: "2026-01-23", startTime: ["09:00"], endTime: ["10:00"], classMode: "Online", showJoin: true, scheduleStatus: "Ongoing", batchName: "Batch UX-A1", duration: "35 Minutes", platform: "Google Meet", meetingLink: "meet.google.com/abc-defg-hij", studentInfo: { name: "Arjun Kumar", id: "TCH-1001", status: "Present", program: "UI/UX Design", email: "arjunkumar@academy.com", phone: "+1 98765 43210" } },
+  { _id: "sample-3", classId: "Batch UX-A1", teacher: { teacherName: "Karthik Raj" }, course: { courseName: "Graphic Design" }, sessionClassType: "TRIALCLASS", subject: "Video Editing Basics", startDate: "2026-01-23", startTime: ["11:15"], endTime: ["12:15"], classMode: "Offline", scheduleStatus: "Ongoing" },
+  { _id: "sample-4", classId: "GRP UX-A1", teacher: { teacherName: "Divya S" }, course: { courseName: "UI/UX Trainer" }, sessionClassType: "GROUPCLASS", subject: "Logo Design Workshop", startDate: "2026-01-23", startTime: ["03:00"], endTime: ["04:00"], classMode: "Online", showJoin: true, scheduleStatus: "Ongoing" },
+  { _id: "sample-5", classId: "GRP UX-A1", teacher: { teacherName: "Suresh Babu" }, course: { courseName: "Graphic Trainer" }, sessionClassType: "GROUPCLASS", subject: "Video Editing Basics", startDate: "2026-01-23", startTime: ["05:00"], endTime: ["06:00"], classMode: "Online", showJoin: true, scheduleStatus: "Scheduled", batchName: "Batch UX-A1", duration: "1 Hour", platform: "Google Meet", meetingLink: "meet.google.com/abc-defg-hij", description: "Introduction to video editing tools and basic editing techniques.", attendanceCount: 34, totalStudents: 34, students: [{ name: "Brandon Brodrie", id: "TCH-1001", status: "Present" }, { name: "Brandon Brodrie", id: "TCH-1002", status: "Present" }, { name: "Brandon Brodrie", id: "TCH-1003", status: "Present" }, { name: "Brandon Brodrie", id: "TCH-1004", status: "Absent" }] },
+  { _id: "sample-6", classId: "GRP UX-A1", teacher: { teacherName: "Arjun Kumar" }, course: { courseName: "Graphic Trainer" }, sessionClassType: "GROUPCLASS", subject: "Video Editing Basics", startDate: "2026-01-24", startTime: ["09:00"], endTime: ["10:00"], classMode: "Online", showJoin: true, scheduleStatus: "Scheduled" },
+  { _id: "sample-7", classId: "INDL UX-A1", teacher: { teacherName: "Arjun Kumar" }, course: { courseName: "UI/UX Trainer" }, sessionClassType: "ONETOONE", subject: "Video Editing Basics", startDate: "2026-01-24", startTime: ["09:00"], endTime: ["10:00"], classMode: "Offline", scheduleStatus: "Scheduled", batchName: "Batch UX-A1", duration: "1 Hour", platform: "Google Meet", meetingLink: "meet.google.com/abc-defg-hij", studentInfo: { name: "Arjun Kumar", id: "TCH-1001", status: "Present", program: "UI/UX Design", email: "arjunkumar@academy.com", phone: "+1 98765 43210" } },
+  { _id: "sample-8", classId: "GRP UX-A1", teacher: { teacherName: "Arjun Kumar" }, course: { courseName: "Graphic Design" }, sessionClassType: "GROUPCLASS", subject: "Video Editing Basics", startDate: "2026-01-25", startTime: ["11:00"], endTime: ["12:00"], classMode: "Online", showJoin: true, scheduleStatus: "Rescheduled", batchName: "Batch UX-A1", duration: "1 Hour", platform: "Google Meet", meetingLink: "meet.google.com/abc-defg-hij", description: "Introduction to video editing tools and basic editing techniques.", attendanceCount: 34, totalStudents: 34, students: [{ name: "Brandon Brodrie", id: "TCH-1001", status: "Present" }, { name: "Brandon Brodrie", id: "TCH-1002", status: "Present" }, { name: "Brandon Brodrie", id: "TCH-1003", status: "Present" }], firstSchedule: { classMode: "Online", startDate: "2026-01-24", startTime: ["09:00"], endTime: ["10:00"], duration: "1 Hour", platform: "Google Meet", meetingLink: "meet.google.com/abc-defg-hij" }, rescheduleReason: "Teacher Unavailable" },
+  { _id: "sample-9", classId: "TRL UX-A1", teacher: { teacherName: "Priya Devi" }, course: { courseName: "Graphic Trainer" }, sessionClassType: "TRIALCLASS", subject: "Video Editing Basics", startDate: "2026-01-25", startTime: ["09:00"], endTime: ["10:00"], classMode: "Online", showJoin: true, scheduleStatus: "Scheduled" },
+  { _id: "sample-10", classId: "INDL UX-A1", teacher: { teacherName: "Arjun Kumar" }, course: { courseName: "Graphic Design" }, sessionClassType: "ONETOONE", subject: "Video Editing Basics", startDate: "2026-01-25", startTime: ["11:00"], endTime: ["12:00"], classMode: "Online", showJoin: true, scheduleStatus: "Rescheduled", batchName: "Batch UX-A1", duration: "1 Hour", platform: "Google Meet", meetingLink: "meet.google.com/abc-defg-hij", description: "Introduction to video editing tools and basic editing techniques.", firstSchedule: { classMode: "Online", startDate: "2026-01-24", startTime: ["09:00"], endTime: ["10:00"], duration: "1 Hour", platform: "Google Meet", meetingLink: "meet.google.com/abc-defg-hij" }, rescheduleReason: "Teacher Unavailable", studentInfo: { name: "Arjun Kumar", id: "TCH-1001", status: "Present", program: "UI/UX Design", email: "arjunkumar@academy.com", phone: "+1 98765 43210" } },
 ];
+
+const sampleCompletedSchedules: SampleSchedule[] = [
+  {
+    ...sampleSchedules[0],
+    _id: "completed-group-1",
+    classId: "GRP UX-A1",
+    startDate: "2026-01-25",
+    scheduleStatus: "Completed",
+  },
+  {
+    ...sampleSchedules[1],
+    _id: "completed-one-to-one-1",
+    classId: "CLS-001",
+    teacher: { teacherName: "Arjun Kumar" },
+    course: { courseName: "Graphic Design" },
+    subject: "Video Editing",
+    startDate: "2026-01-25",
+    description: "Introduction to video editing tools and basic editing techniques.",
+    scheduleStatus: "Completed",
+  },
+];
+
+const sampleCancelledSchedules: SampleSchedule[] = [
+  {
+    ...sampleSchedules[5],
+    _id: "cancelled-group-1",
+    classId: "CLS-001",
+    batchName: "Batch UX-A1",
+    course: { courseName: "Graphic Design" },
+    subject: "Video Editing",
+    startDate: "2026-01-25",
+    startTime: ["11:00"],
+    endTime: ["12:00"],
+    classMode: "Online",
+    duration: "1 Hour",
+    platform: "Google Meet",
+    meetingLink: "meet.google.com/abc-defg-hij",
+    description: "Introduction to video editing tools and basic editing techniques.",
+    attendanceCount: 34,
+    totalStudents: 34,
+    students: [
+      { name: "Brandon Brodrie", id: "TCH-1001", status: "Present" },
+      { name: "Brandon Brodrie", id: "TCH-1002", status: "Present" },
+      { name: "Brandon Brodrie", id: "TCH-1003", status: "Present" },
+      { name: "Brandon Brodrie", id: "TCH-1004", status: "Present" },
+    ],
+    cancellationReason: "Teacher Unavailable",
+    scheduleStatus: "Cancelled",
+  },
+  {
+    ...sampleSchedules[6],
+    _id: "cancelled-one-to-one-1",
+    classId: "CLS-001",
+    batchName: "Batch UX-A1",
+    course: { courseName: "Graphic Design" },
+    subject: "Video Editing",
+    startDate: "2026-01-25",
+    startTime: ["11:00"],
+    endTime: ["12:00"],
+    classMode: "Online",
+    duration: "1 Hour",
+    platform: "Google Meet",
+    meetingLink: "meet.google.com/abc-defg-hij",
+    description: "Introduction to video editing tools and basic editing techniques.",
+    cancellationReason: "Teacher Unavailable",
+    scheduleStatus: "Cancelled",
+  },
+];
+
+const sampleAttendanceStudents: SampleStudent[] = [
+  { name: "Brandon Brodrie", id: "TCH-1001", status: "Present" },
+  { name: "Brandon Brodrie", id: "TCH-1002", status: "Present" },
+  { name: "Brandon Brodrie", id: "TCH-1003", status: "Present" },
+  { name: "Brandon Brodrie", id: "TCH-1004", status: "Absent" },
+];
+
+const sampleOneToOneStudent: SampleStudent = {
+  name: "Arjun Kumar",
+  id: "TCH-1001",
+  status: "Present",
+  program: "UI/UX Design",
+  email: "arjunkumar@academy.com",
+  phone: "+1 98765 43210",
+};
+
+const formatClassType = (value: unknown) => {
+  const label = String(value ?? "").trim();
+  const normalized = label.toUpperCase().replace(/[\s_-]/g, "");
+
+  if (normalized.includes("GROUP")) return "Group Class";
+  if (normalized.includes("TRIAL")) return "Trial Class";
+  if (normalized.includes("ONETOONE") || normalized.includes("INDIVIDUAL")) {
+    return "One To One";
+  }
+  if (normalized.includes("REGULAR")) return "Regular Class";
+
+  return label
+    ? label.toLowerCase().replace(/\b\w/g, (character) => character.toUpperCase())
+    : "-";
+};
+
+const formatScheduleDate = (value: unknown) => {
+  if (!value) return "-";
+  const dateValue = String(value);
+  const date = /^\d{4}-\d{2}-\d{2}$/.test(dateValue)
+    ? new Date(`${dateValue}T00:00:00`)
+    : new Date(dateValue);
+  return Number.isNaN(date.getTime())
+    ? "-"
+    : date.toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
+};
+
+const formatScheduleTime = (value: unknown) => {
+  if (typeof value !== "string" || !value) return "-";
+  const match = value.match(/^(\d{1,2}):(\d{2})/);
+  if (!match) return value;
+
+  const date = new Date(2000, 0, 1, Number(match[1]), Number(match[2]));
+  return date.toLocaleTimeString("en-US", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: true,
+  });
+};
+
+type ClassDetail = { label: string; value?: string };
+
+const ClassDetailsGrid = ({ items }: { items: ClassDetail[] }) => (
+  <dl className="grid grid-cols-2 gap-x-5 gap-y-3 sm:grid-cols-3">
+    {items.map(({ label, value }) => (
+      <div key={label} className="min-w-0">
+        <dt className="text-[10px] text-[#64748B]">{label}</dt>
+        <dd
+          className={`mt-1 break-words text-[11px] font-medium ${
+            label === "Meeting Link" ? "text-[#4568DA]" : "text-[#17243E]"
+          }`}
+        >
+          {value || "-"}
+        </dd>
+      </div>
+    ))}
+  </dl>
+);
+
+const ClassDetailSection = ({
+  title,
+  children,
+}: {
+  title: string;
+  children: React.ReactNode;
+}) => (
+  <section className="rounded-lg border border-[#E8EBF1] p-3">
+    <h3 className="mb-3 text-[11px] font-medium text-[#17243E]">{title}</h3>
+    {children}
+  </section>
+);
+
+const StudentInfoCard = ({ student }: { student: SampleStudent }) => (
+  <ClassDetailSection title="Student Information">
+    <div className="flex flex-wrap items-center gap-3">
+      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#E3EEFF] text-xs font-semibold text-[#3D6CE5]">
+        {student.name
+          .split(" ")
+          .map((part) => part[0])
+          .join("")
+          .slice(0, 2)
+          .toUpperCase()}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[13px] font-semibold text-[#17243E]">
+            {student.name}
+          </span>
+          <span className="rounded-full bg-[#E7F7EC] px-2 py-0.5 text-[9px] text-[#32924B]">
+            {student.status}
+          </span>
+        </div>
+        <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[9px] text-[#64748B]">
+          {student.id && <span>{student.id}</span>}
+          {student.program && <span>{student.program}</span>}
+          {student.email && <span>{student.email}</span>}
+          {student.phone && <span>{student.phone}</span>}
+        </div>
+      </div>
+    </div>
+  </ClassDetailSection>
+);
+
+const StudentAttendanceList = ({
+  students,
+  attendanceCount,
+  totalStudents,
+}: {
+  students: SampleStudent[];
+  attendanceCount?: number;
+  totalStudents?: number;
+}) => (
+  <ClassDetailSection title="Student Attendance List">
+    <div className="mb-3 text-right text-[10px] text-[#4568DA]">
+      Number Of Student: {attendanceCount ?? students.length}
+      {totalStudents ? ` / ${totalStudents}` : ""}
+    </div>
+    <div className="space-y-2">
+      {students.map((student) => (
+        <div
+          key={student.id}
+          className="flex items-center gap-2 text-[10px] text-[#26354D]"
+        >
+          <span className="flex h-7 w-7 items-center justify-center rounded-full bg-[#CDEBFA] text-[8px] font-semibold text-[#42627A]">
+            {student.name
+              .split(" ")
+              .map((part) => part[0])
+              .join("")
+              .slice(0, 2)
+              .toUpperCase()}
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block">{student.name}</span>
+            <span className="text-[8px] text-[#64748B]">{student.id}</span>
+          </span>
+          <span
+            className={
+              student.status === "Present" ? "text-[#32924B]" : "text-[#D04444]"
+            }
+          >
+            {student.status}
+          </span>
+        </div>
+      ))}
+    </div>
+  </ClassDetailSection>
+);
+
+type DemoFeedback = (typeof demoFeedbacks)[number];
+
+const FeedbackCommentCard = ({ feedback }: { feedback: DemoFeedback }) => (
+  <article className="rounded-lg border border-[#E8EBF1] p-3">
+    <div className="flex items-start gap-2">
+      <Image
+        src="/assets/images/student-profile1.png"
+        alt={feedback.studentName}
+        width={32}
+        height={32}
+        className="h-8 w-8 shrink-0 rounded-full object-cover"
+      />
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-x-2">
+          <span className="text-[11px] font-medium text-[#17243E]">
+            {feedback.studentName}
+          </span>
+          <span className="text-[8px] text-[#64748B]">
+            {feedback.studentId} · {feedback.date}
+          </span>
+        </div>
+        <p className="mt-2 text-[9px] text-[#64748B]">What did you like</p>
+        <p className="mt-1 text-[10px] leading-4 text-[#26354D]">
+          {feedback.feedback}
+        </p>
+      </div>
+      <span className="inline-flex shrink-0 items-center gap-1 text-[9px] text-[#26354D]">
+        <FaStar className="h-3 w-3 text-[#FAAB3C]" />
+        {feedback.rating}/5
+      </span>
+    </div>
+  </article>
+);
 
 const ManageTeacher: React.FC = () => {
   const router = useRouter();
   const [activeTab, setActiveTab] = useState<
     "teachers" | "scheduled" | "completed" | "cancelled" | "feedback"
   >("teachers");
-  const [scheduledClasses, setScheduledClasses] = useState<any[]>([]);
-  const [completedClasses, setCompletedClasses] = useState<any[]>([]);
-  const [cancelledClasses, setCancelledClasses] = useState<any[]>([]);
+  const scheduledClasses = sampleSchedules;
+  const completedClasses = sampleCompletedSchedules;
+  const cancelledClasses = sampleCancelledSchedules;
   // Active filters (applied)
   const [filterName, setFilterName] = useState("");
   const [filterLevel, setFilterLevel] = useState("");
@@ -51,7 +392,9 @@ const ManageTeacher: React.FC = () => {
   const [scheduleCourse, setScheduleCourse] = useState("");
   const [scheduleStatus, setScheduleStatus] = useState("");
   const [openClassActionId, setOpenClassActionId] = useState<string | null>(null);
-  const [selectedClassDetails, setSelectedClassDetails] = useState<any | null>(null);
+  const [openTeacherActionId, setOpenTeacherActionId] = useState<string | null>(null);
+  const [selectedClassDetails, setSelectedClassDetails] =
+    useState<SampleSchedule | null>(null);
   const [openFeedbackActionId, setOpenFeedbackActionId] = useState<string | null>(null);
   const [selectedFeedbackDetails, setSelectedFeedbackDetails] = useState<
     (typeof demoFeedbacks)[number] | null
@@ -132,61 +475,6 @@ const data = await response.json();
 
     fetchTeachers();
 
-    const fetchScheduledClasses = async () => {
-      try {
-        const token =
-          typeof window !== "undefined"
-            ? localStorage.getItem("SupervisorAuthToken")
-            : null;
-
-        if (!token) return;
-
-        const response = await fetch(
-          `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.CLASSSHEDULE.GET}`,
-          {
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "Content-Type": "application/json",
-            },
-          }
-        );
-
-        if (!response.ok) {
-          throw new Error(`Failed to fetch scheduled classes (${response.status})`);
-        }
-
-        const data = await response.json();
-        const schedules = Array.isArray(data?.students)
-          ? data.students
-          : Array.isArray(data?.data)
-          ? data.data
-          : [];
-
-        setScheduledClasses(
-          schedules.filter(
-            (schedule: any) =>
-              schedule.scheduleStatus !== "Completed" &&
-              schedule.scheduleStatus !== "Cancelled"
-          )
-        );
-        setCompletedClasses(
-          schedules.filter(
-            (schedule: any) =>
-              schedule.scheduleStatus?.toLowerCase() === "completed"
-          )
-        );
-        setCancelledClasses(
-          schedules.filter(
-            (schedule: any) =>
-              schedule.scheduleStatus?.toLowerCase() === "cancelled"
-          )
-        );
-      } catch (error) {
-        console.error("Error fetching scheduled classes:", error);
-      }
-    };
-
-    fetchScheduledClasses();
   }, []);
 
   const filteredApplicants = applicants.filter((teacher) => {
@@ -306,6 +594,19 @@ const data = await response.json();
     currentPage * pageSize
   );
  
+  const selectedClassType = formatClassType(
+    selectedClassDetails?.sessionClassType || selectedClassDetails?.classType
+  );
+  const selectedClassStatus = String(
+    selectedClassDetails?.scheduleStatus || ""
+  ).toLowerCase();
+  const selectedIsGroup = selectedClassType.toLowerCase() === "group class";
+  const selectedIsOneToOne = selectedClassType.toLowerCase() === "one to one";
+  const selectedIsOngoing = selectedClassStatus === "ongoing";
+  const selectedIsScheduled = selectedClassStatus === "scheduled";
+  const selectedIsRescheduled = selectedClassStatus.includes("resched");
+  const selectedIsCompleted = selectedClassStatus === "completed";
+  const selectedIsCancelled = selectedClassStatus === "cancelled";
 
   const handleViewTeacherSchedule = (teacherId: string) => {
     if (!teacherId) {
@@ -313,8 +614,8 @@ const data = await response.json();
       return;
     }
     localStorage.setItem("supervisormanageTeacherId", teacherId);
-    console.log("Teacher ID:", teacherId); // Debugging
-    router.push(`/modules/users/supervisor/ui/teacherDetails?teacherId=${teacherId}`);
+    console.log("Teacher ID:", teacherId);
+    router.push(`/modules/users/supervisor/ui/teachers/teacherdetails?teacherId=${teacherId}`);
   };
 
  
@@ -329,27 +630,27 @@ return (
         {/* Top Navigation Tabs */}
         <div className="flex items-center gap-7 px-3 mb-3 overflow-x-auto whitespace-nowrap">
           <button
-            onClick={() => {
-              setActiveTab("teachers");
-              setCurrentPage(1);
-            }}
-            className={`text-sm pb-1 ${
-              activeTab === "teachers"
-                ? "font-medium text-[#576CBC] border-b-[3px] border-[#576CBC]"
-                : "text-[#010E30] dark:text-white"
-            }`}
-          >
-            Teachers
-          </button>
+  onClick={() => {
+    setActiveTab("teachers");
+    setCurrentPage(1);
+  }}
+  className={`relative text-[13px] font-medium pb-1 ${
+    activeTab === "teachers"
+      ? "text-[#576CBC] after:absolute after:bottom-0 after:left-0 after:w-full after:h-[3.5px] after:bg-[#576CBC] after:rounded-full"
+      : "text-[#010E30] dark:text-white"
+  }`}
+>
+  Teachers
+</button>
 
           <button
             onClick={() => {
               setActiveTab("scheduled");
               setCurrentPage(1);
             }}
-            className={`text-sm pb-1 ${
+            className={`relative text-[13px] font-medium pb-1 ${
               activeTab === "scheduled"
-                ? "font-medium text-[#576CBC] border-b-[3px] border-[#576CBC]"
+                ? "text-[#576CBC] after:absolute after:bottom-0 after:left-0 after:w-full after:h-[3.5px] after:bg-[#576CBC] after:rounded-full"
                 : "text-[#010E30] dark:text-white"
             }`}
           >
@@ -361,9 +662,9 @@ return (
               setActiveTab("completed");
               setCurrentPage(1);
             }}
-            className={`text-sm pb-1 ${
+            className={`relative text-[13px] font-medium pb-1 ${
               activeTab === "completed"
-                ? "font-medium text-[#576CBC] border-b-[3px] border-[#576CBC]"
+                ? "text-[#576CBC] after:absolute after:bottom-0 after:left-0 after:w-full after:h-[3.5px] after:bg-[#576CBC] after:rounded-full"
                 : "text-[#010E30] dark:text-white"
             }`}
           >
@@ -375,9 +676,9 @@ return (
               setActiveTab("cancelled");
               setCurrentPage(1);
             }}
-            className={`text-sm pb-1 ${
+            className={`relative text-[13px] font-medium pb-1 ${
               activeTab === "cancelled"
-                ? "font-medium text-[#576CBC] border-b-[3px] border-[#576CBC]"
+                ? "text-[#576CBC] after:absolute after:bottom-0 after:left-0 after:w-full after:h-[3.5px] after:bg-[#576CBC] after:rounded-full"
                 : "text-[#010E30] dark:text-white"
             }`}
           >
@@ -389,9 +690,9 @@ return (
               setActiveTab("feedback");
               setCurrentPage(1);
             }}
-            className={`text-sm pb-1 ${
+            className={`relative text-[13px] font-medium pb-1 ${
               activeTab === "feedback"
-                ? "font-medium text-[#576CBC] border-b-[3px] border-[#576CBC]"
+                ? "text-[#576CBC] after:absolute after:bottom-0 after:left-0 after:w-full after:h-[3.5px] after:bg-[#576CBC] after:rounded-full"
                 : "text-[#010E30] dark:text-white"
             }`}
           >
@@ -400,7 +701,7 @@ return (
         </div>
 
         {/* Main Teachers Container */}
-        <div className="bg-[#F7F8FC] dark:bg-[#343434] rounded-xl shadow-sm p-3">
+        <div className="bg-[#f2f3fa] dark:bg-[#343434] rounded-xl shadow-sm p-3">
 
           {/* Header and Search */}
           <div
@@ -409,7 +710,7 @@ return (
               activeTab === "completed" ||
               activeTab === "cancelled" ||
               activeTab === "feedback"
-                ? "grid grid-cols-3 w-full h-[52px] mb-3 bg-white dark:bg-[#292929] rounded-lg overflow-hidden"
+                ? "grid grid-cols-3 w-full h-[52px] bg-white dark:bg-[#292929] rounded-t-lg overflow-hidden"
                 : "flex flex-wrap justify-between items-center gap-3 mb-3"
             }
           >
@@ -445,7 +746,7 @@ return (
                   Filter
                   <ChevronDown className="w-3 h-3 ml-1" />
                 </button>
-                <div className="flex items-center justify-left w-full h-full px-5 border-l border-[#EEF0F5] dark:border-[#454545] text-[13px] text-[#A3A3A3]">
+                <div className="flex items-center justify-left w-full h-full px-5 border-l border-[#EEF0F5] dark:border-[#454545] text-[13px] text-[#242424] dark:text-white">
                   Showing{" "}
                   {activeTab === "feedback"
                     ? currentFeedbacks.length
@@ -672,16 +973,16 @@ return (
           )}
 
           {activeTab === "feedback" ? (
-            <div className="w-full overflow-x-auto rounded-lg">
+            <div className="w-full overflow-x-auto rounded-b-lg dark:bg-[#292929]">
               <table className="w-full min-w-[950px] table-fixed border-collapse">
                 <thead>
-                  <tr className="bg-[#526D96] text-left text-[11px] text-white">
+                  <tr className="bg-[#526D96] text-left text-[11px] text-white dark:bg-[#3F5278]">
                     <th className="w-[11%] px-3 py-3 font-medium">Class Id</th>
-                    <th className="w-[12%] px-3 py-3 font-medium">Review</th>
-                    <th className="w-[15%] px-3 py-3 font-medium">Teacher Name</th>
-                    <th className="w-[29%] px-3 py-3 font-medium">Feedback</th>
-                    <th className="w-[17%] px-3 py-3 font-medium">Class</th>
-                    <th className="w-[11%] px-3 py-3 font-medium">Rating</th>
+                    <th className="w-[18%] px-3 py-3 font-medium">Review</th>
+                    <th className="w-[10%] px-2 py-3 font-medium">Teacher Name</th>
+                    <th className="w-[28%] px-3 py-3 font-medium">Feedback</th>
+                    <th className="w-[19%] px-3 py-3 font-medium">Class</th>
+                    <th className="w-[9%] px-3 py-3 font-medium">Rating</th>
                     <th className="w-[5%] px-3 py-3 text-center font-medium">Action</th>
                   </tr>
                 </thead>
@@ -690,35 +991,44 @@ return (
                     currentFeedbacks.map((item, index) => (
                       <tr
                         key={`${item.id}-${index}`}
-                        className={`text-[11px] text-[#010E30] dark:text-white ${
-                          index % 2 === 0
-                            ? "bg-white dark:bg-[#343434]"
-                            : "bg-[#F5F5F5] dark:bg-[#2D2D2D]"
-                        }`}
+                        className="text-[11px] text-[#010E30] dark:text-white bg-white dark:bg-[#292929]"
                       >
-                        <td className="whitespace-nowrap px-3 py-4">{item.id}</td>
-                        <td className="px-3 py-4">
-                          <div className="flex -space-x-2">
-                            {["#E8A17D", "#5A78A8", "#D9A86C", "#83A7A1", "#C4C4C4"].map(
-                              (color, avatarIndex) => (
-                                <span
-                                  key={avatarIndex}
-                                  className="h-8 w-8 rounded-full border-2 border-white dark:border-[#343434]"
-                                  style={{ backgroundColor: color }}
-                                />
-                              )
-                            )}
-                          </div>
+                        <td className="whitespace-nowrap px-3 py-3">{item.id}</td>
+                        <td className="px-3 py-3">
+                          {item.classType === "ONETOONE" ? (
+                            <div className="flex items-center gap-2 whitespace-nowrap">
+                              <Image
+                                src="/assets/images/student-profile1.png"
+                                alt={item.studentName}
+                                width={32}
+                                height={32}
+                                className="h-8 w-8 rounded-full object-cover"
+                              />
+                              <span className="font-medium">{item.studentName}</span>
+                            </div>
+                          ) : (
+                            <div className="flex -space-x-2">
+                              {["#E8A17D", "#5A78A8", "#D9A86C", "#83A7A1", "#C4C4C4"].map(
+                                (color, avatarIndex) => (
+                                  <span
+                                    key={avatarIndex}
+                                    className="h-8 w-8 rounded-full border-2 border-white dark:border-[#2D2D2D]"
+                                    style={{ backgroundColor: color }}
+                                  />
+                                )
+                              )}
+                            </div>
+                          )}
                         </td>
-                        <td className="whitespace-nowrap px-3 py-4">{item.teacher}</td>
-                        <td className="px-3 py-4 leading-4">{item.feedback}</td>
-                        <td className="px-3 py-4">
-                          <div className="font-semibold">{item.className}</div>
-                          <div className="mt-1 text-[10px] text-[#9A9A9A]">
+                        <td className="whitespace-nowrap px-2 py-3 font-semibold text-[#010E30] dark:text-white">{item.teacher}</td>
+                        <td className="px-3 py-3 leading-4">{item.feedback}</td>
+                        <td className="px-3 py-3">
+                          <div className="font-semibold text-[#18120F] dark:text-white">{item.className}</div>
+                          <div className="mt-1 text-[10px] text-[#6B6B6B] dark:text-gray-400">
                             {item.date} · {item.courseType}
                           </div>
                         </td>
-                        <td className="px-3 py-4">
+                        <td className="px-3 py-3">
                           <div className="flex gap-0.5">
                             {[1, 2, 3, 4, 5].map((star) => (
                               <FaStar
@@ -726,13 +1036,13 @@ return (
                                 className={`h-3 w-3 ${
                                   item.rating >= star
                                     ? "text-[#FAAB3C]"
-                                    : "text-gray-300"
+                                    : "text-gray-300 dark:text-gray-600"
                                 }`}
                               />
                             ))}
                           </div>
                         </td>
-                        <td className="px-3 py-4 text-center">
+                        <td className="px-3 py-3 text-center">
                           <div className="relative inline-block">
                             <button
                               type="button"
@@ -745,7 +1055,7 @@ return (
                                   openFeedbackActionId === feedbackId ? null : feedbackId
                                 );
                               }}
-                              className="p-1 text-[#52698F] hover:text-[#576CBC]"
+                              className="p-1 text-[#5F6368] hover:text-[#576CBC] dark:text-gray-300 dark:hover:text-[#9aabef]"
                             >
                               <MoreVertical className="h-4 w-4" />
                             </button>
@@ -757,9 +1067,16 @@ return (
                                     setSelectedFeedbackDetails(item);
                                     setOpenFeedbackActionId(null);
                                   }}
-                                  className="block w-full px-3 py-2 text-xs text-[#010E30] hover:bg-gray-100 dark:text-white dark:hover:bg-[#343434]"
+                                  className="block w-full px-2 py-2 text-xs text-[#010E30] hover:bg-gray-100 dark:text-white dark:hover:bg-[#343434]"
                                 >
                                   View Details
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setOpenFeedbackActionId(null)}
+                                  className="block w-full px-2 py-2 text-xs text-[#de0000] hover:bg-gray-100 dark:text-white dark:hover:bg-[#343434]"
+                                >
+                                  Cancel
                                 </button>
                               </div>
                             )}
@@ -780,11 +1097,11 @@ return (
           ) : activeTab === "scheduled" ||
           activeTab === "completed" ||
           activeTab === "cancelled" ? (
-            <div className="w-full overflow-x-auto rounded-lg">
+            <div className="w-full overflow-x-auto rounded-b-lg">
               <table className="w-full min-w-[950px] border-collapse">
                 <thead>
                   <tr className="bg-[#526D96] text-white text-[10px] text-left">
-                    <th className="px-3 py-3 font-medium">Class ID</th>
+                    <th className="px-3 py-3 font-medium">Class Id</th>
                     <th className="px-3 py-3 font-medium">Teacher</th>
                     <th className="px-3 py-3 font-medium">Course Name</th>
                     <th className="px-3 py-3 font-medium">Class Type</th>
@@ -793,11 +1110,9 @@ return (
                     <th className="px-3 py-3 font-medium">Time</th>
                     <th className="px-3 py-3 font-medium">Type</th>
                     {activeTab === "scheduled" && (
-                      <>
-                        <th className="px-3 py-3 font-medium">Link</th>
-                        <th className="px-3 py-3 font-medium">Status</th>
-                      </>
+                      <th className="px-3 py-3 font-medium">Link</th>
                     )}
+                    <th className="px-3 py-3 font-medium">Status</th>
                     <th className="px-3 py-3 font-medium text-center">
                     Action
                   </th>
@@ -806,9 +1121,44 @@ return (
                 <tbody>
                   {currentClassClasses.length > 0 ? (
                     currentClassClasses.map((schedule, index) => {
-                      const startTime = schedule.startTime?.[0] || "-";
-                      const endTime = schedule.endTime?.[0] || "-";
+                      const startTimes = Array.isArray(schedule.startTime)
+                        ? schedule.startTime
+                        : schedule.startTime
+                        ? [schedule.startTime]
+                        : [];
+                      const endTimes = Array.isArray(schedule.endTime)
+                        ? schedule.endTime
+                        : schedule.endTime
+                        ? [schedule.endTime]
+                        : [];
+                      const times = startTimes.length
+                        ? startTimes.map(
+                            (start: string, timeIndex: number) =>
+                              `${formatScheduleTime(start)} - ${formatScheduleTime(endTimes[timeIndex])}`
+                          )
+                        : [];
                       const status = schedule.scheduleStatus || "Scheduled";
+                      const classType = formatClassType(
+                        schedule.sessionClassType ||
+                          schedule.classType ||
+                          schedule.classTypeName
+                      );
+                      const deliveryModeValue =
+                        schedule.classMode ||
+                        schedule.teachingMode ||
+                        schedule.mode ||
+                        schedule.type;
+                      const deliveryMode = Array.isArray(deliveryModeValue)
+                        ? deliveryModeValue[0]
+                        : deliveryModeValue;
+                      const teacherName =
+                        schedule.teacher?.teacherName ||
+                        [
+                          schedule.teacher?.candidateFirstName,
+                          schedule.teacher?.candidateLastName,
+                        ]
+                          .filter(Boolean)
+                          .join(" ");
 
                       return (
                         <tr
@@ -823,62 +1173,83 @@ return (
                             {schedule.classId || schedule._id || "-"}
                           </td>
                           <td className="px-3 py-3 whitespace-nowrap">
-                            {schedule.teacher?.teacherName || "-"}
+                            {teacherName || "-"}
                           </td>
                           <td className="px-3 py-3 whitespace-nowrap">
                             {schedule.course?.courseName || "-"}
                           </td>
                           <td className="px-3 py-3 whitespace-nowrap">
-                            Regular Class
+                            {classType}
                           </td>
                           <td className="px-3 py-3 whitespace-nowrap">
                             {schedule.subject ||
                               schedule.classTopic ||
-                              schedule.course?.courseName ||
+                              schedule.topic ||
                               "-"}
                           </td>
                           <td className="px-3 py-3 whitespace-nowrap">
-                            {schedule.startDate
-                              ? new Date(schedule.startDate).toLocaleDateString()
-                              : "-"}
+                            {formatScheduleDate(schedule.startDate)}
                           </td>
                           <td className="px-3 py-3 whitespace-nowrap">
-                            {startTime !== "-" ? `${startTime} - ${endTime}` : "-"}
+                            {times.length ? times.join(", ") : "-"}
                           </td>
                           <td className="px-3 py-3 whitespace-nowrap">
-                            {schedule.package || "Regular"}
+                            {deliveryMode ? (
+                              <span
+                                className={
+                                  String(deliveryMode).toLowerCase() === "offline"
+                                    ? "font-medium text-[#00A63E]"
+                                    : "font-medium text-[#576CBC]"
+                                }
+                              >
+                                {String(deliveryMode)
+                                  .toLowerCase()
+                                  .replace(/\b\w/g, (character) =>
+                                    character.toUpperCase()
+                                  )}
+                              </span>
+                            ) : (
+                              "-"
+                            )}
                           </td>
                           {activeTab === "scheduled" && (
-                            <>
-                              <td className="px-3 py-3 whitespace-nowrap">
-                                {schedule.classLink ? (
-                                  <a
-                                    href={schedule.classLink}
-                                    target="_blank"
-                                    rel="noreferrer"
-                                    className="text-[#576CBC]"
-                                  >
-                                    Open
-                                  </a>
-                                ) : (
-                                  "-"
-                                )}
-                              </td>
-                              <td className="px-3 py-3 whitespace-nowrap">
-                                <span
-                                  className={`inline-flex px-3 py-1 rounded-md text-[9px] font-medium ${
-                                    status === "Ongoing"
-                                      ? "bg-[#F3F6FF] text-[#576CBC]"
-                                      : status === "Cancelled"
-                                      ? "bg-[#FCECEC] text-red-500"
-                                      : "bg-[#ECFDF3] text-green-700"
-                                  }`}
+                            <td className="px-3 py-3 whitespace-nowrap">
+                              {schedule.classLink ? (
+                                <a
+                                  href={schedule.classLink}
+                                  target="_blank"
+                                  rel="noreferrer"
+                                  className="inline-flex items-center gap-1 text-[#143DBC] hover:underline"
                                 >
-                                  {status}
+                                  <Link2 className="h-3 w-3" aria-hidden="true" />
+                                  Join
+                                </a>
+                              ) : schedule.showJoin ? (
+                                <span className="inline-flex items-center gap-1 text-[#143DBC]">
+                                  <Link2 className="h-3 w-3" aria-hidden="true" />
+                                  Join
                                 </span>
-                              </td>
-                            </>
+                              ) : (
+                                "-"
+                              )}
+                            </td>
                           )}
+                          <td className="px-3 py-3 whitespace-nowrap">
+                            <span
+                              className={`inline-flex px-3 py-1 rounded-md text-[9px] font-medium ${
+                                status.toLowerCase() === "ongoing" ||
+                                status.toLowerCase() === "completed"
+                                  ? "bg-[#ECFDF3] text-green-700"
+                                  : status.toLowerCase().includes("resched")
+                                  ? "bg-[#E4E4E4] text-[#343E59]"
+                                  : status.toLowerCase() === "cancelled"
+                                  ? "bg-[#FCECEC] text-red-500"
+                                  : "bg-[#F3F6FF] text-[#576CBC]"
+                              }`}
+                            >
+                              {status}
+                            </span>
+                          </td>
                           <td className="px-3 py-3 text-center">
                             <div className="relative inline-block">
                               <button
@@ -905,9 +1276,16 @@ return (
                                       setSelectedClassDetails(schedule);
                                       setOpenClassActionId(null);
                                     }}
-                                    className="block w-full px-3 py-2 text-xs text-[#010E30] hover:bg-gray-100 dark:text-white dark:hover:bg-[#343434]"
+                                    className="block w-full px-2 py-2 text-xs text-[#010E30] hover:bg-gray-100 dark:text-white dark:hover:bg-[#343434]"
                                   >
                                     View Details
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setOpenClassActionId(null)}
+                                    className="block w-full px-2 py-2 text-xs text-[#de0000] hover:bg-gray-100 dark:text-white dark:hover:bg-[#343434]"
+                                  >
+                                    Cancel
                                   </button>
                                 </div>
                               )}
@@ -919,7 +1297,7 @@ return (
                   ) : (
                     <tr>
                       <td
-                        colSpan={activeTab === "scheduled" ? 11 : 9}
+                        colSpan={activeTab === "scheduled" ? 11 : 10}
                         className="text-center py-10 text-gray-500 text-xs"
                       >
                         No {activeTab} classes found
@@ -931,13 +1309,13 @@ return (
             </div>
           ) : (
           /* Teachers Table */
-          <div className="w-full overflow-x-auto rounded-lg">
+          <div className="w-full overflow-x-auto rounded-b-lg rounded-t-[2px]">
 
             <table className="w-full border-collapse">
 
               {/* Table Header */}
               <thead>
-                <tr className="bg-[#526D96] text-white text-[10px] text-left">
+                <tr className="bg-[#526D96] text-white text-[11px] text-left">
 
                   <th className="px-3 py-3 font-medium">
                     Teacher Name
@@ -989,30 +1367,30 @@ return (
                     return (
                       <tr
                         key={teacher._id}
-                        className={`text-[10px] text-[#010E30] dark:text-white ${
+                        className={`text-[11px] text-[#010E30] dark:text-white ${
                           index % 2 === 0
                             ? "bg-white dark:bg-[#343434]"
-                            : "bg-[#F5F5F5] dark:bg-[#2D2D2D]"
-                        } hover:bg-[#EDF1FA] dark:hover:bg-[#404040] transition-colors`}
+                            : "bg-[#F8F8F8] dark:bg-[#2D2D2D]"
+                        }`}
                       >
 
                         {/* Teacher Name */}
                         <td className="px-3 py-2">
                           <div className="flex items-center gap-2 whitespace-nowrap">
+                            <div className="relative flex h-[36px] w-[36px] shrink-0 items-end justify-center overflow-hidden rounded-full bg-[#B4E9FC]">
+                              <Image
+                                src="/assets/images/profileteacher.svg"
+                                alt="Teacher"
+                                width={36}
+                                height={36}
+                                className="h-[32px] w-[32px] object-contain object-bottom"
+                              />
+                            </div>
 
-                            <Image
-                              src="/assets/images/profilebg.png"
-                              alt="Teacher"
-                              width={30}
-                              height={30}
-                              className="rounded-full w-[30px] h-[30px] object-cover"
-                            />
-
-                            <span className="font-medium">
+                            <span className="font-medium text-[11px]">
                               {teacher.candidateFirstName}{" "}
                               {teacher.candidateLastName}
                             </span>
-
                           </div>
                         </td>
 
@@ -1075,15 +1453,45 @@ return (
 
                         {/* Action */}
                         <td className="px-3 py-2 text-center">
-                          <button
-                            onClick={() =>
-                              handleViewTeacherSchedule(teacher._id)
-                            }
-                            title="View Teacher Profile"
-                            className="p-1 text-gray-500 hover:text-[#576CBC]"
-                          >
-                            <MoreVertical className="w-4 h-4" />
-                          </button>
+                          <div className="relative inline-block">
+                            <button
+                              type="button"
+                              title="Teacher actions"
+                              aria-label={`Actions for teacher ${teacher.candidateFirstName || teacher._id}`}
+                              aria-expanded={openTeacherActionId === teacher._id}
+                              onClick={() =>
+                                setOpenTeacherActionId(
+                                  openTeacherActionId === teacher._id
+                                    ? null
+                                    : teacher._id
+                                )
+                              }
+                              className="p-1 text-gray-500 hover:text-[#576CBC]"
+                            >
+                              <MoreVertical className="w-4 h-4" />
+                            </button>
+                            {openTeacherActionId === teacher._id && (
+                              <div className="absolute right-0 top-full z-20 mt-1 w-32 rounded-md border border-gray-200 bg-white py-1 text-left shadow-lg dark:border-gray-600 dark:bg-[#252525]">
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setOpenTeacherActionId(null);
+                                    handleViewTeacherSchedule(teacher._id);
+                                  }}
+                                  className="block w-full px-2 py-2 text-xs text-[#010E30] hover:bg-gray-100 dark:text-white dark:hover:bg-[#343434]"
+                                >
+                                  View Details
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setOpenTeacherActionId(null)}
+                                  className="block w-full px-2 py-2 text-xs text-[#de0000] hover:bg-gray-100 dark:text-white dark:hover:bg-[#343434]"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            )}
+                          </div>
                         </td>
 
                       </tr>
@@ -1123,7 +1531,7 @@ return (
               role="dialog"
               aria-modal="true"
               aria-labelledby="class-details-title"
-              className="relative max-h-[85vh] w-full max-w-xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl dark:bg-[#252525]"
+              className="relative max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-xl bg-white p-4 shadow-xl dark:bg-[#252525] sm:p-5"
             >
               <button
                 type="button"
@@ -1135,46 +1543,397 @@ return (
               </button>
               <h2
                 id="class-details-title"
-                className="mb-5 text-lg font-semibold text-[#010E30] dark:text-white"
+                className="mb-4 text-sm font-semibold text-[#010E30] dark:text-white"
               >
-                Class Details
+                {selectedIsRescheduled
+                  ? "Rescheduled Class Details"
+                  : selectedIsCancelled
+                  ? "Cancelled Class Details"
+                  : selectedIsCompleted
+                  ? "Completed Class Details"
+                  : selectedIsOngoing
+                  ? "Ongoing Class Details"
+                  : selectedIsScheduled
+                  ? "Scheduled Class Details"
+                  : "Class Details"}
               </h2>
-              <dl className="grid grid-cols-1 gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
-                {[
-                  ["Class ID", selectedClassDetails.classId || selectedClassDetails._id],
-                  ["Teacher", selectedClassDetails.teacher?.teacherName],
-                  ["Student", `${selectedClassDetails.student?.studentFirstName || ""} ${selectedClassDetails.student?.studentLastName || ""}`.trim()],
-                  ["Course", selectedClassDetails.course?.courseName],
-                  ["Class Type", selectedClassDetails.classType || "Regular Class"],
-                  ["Class Topic", selectedClassDetails.subject || selectedClassDetails.classTopic],
-                  ["Date", selectedClassDetails.startDate ? new Date(selectedClassDetails.startDate).toLocaleDateString() : ""],
-                  ["Time", selectedClassDetails.startTime?.length ? selectedClassDetails.startTime.map((time: string, index: number) => `${time} - ${selectedClassDetails.endTime?.[index] || "-"}`).join(", ") : ""],
-                  ["Type", selectedClassDetails.package],
-                  ["Status", selectedClassDetails.scheduleStatus],
-                ].map(([label, value]) => (
-                  <div key={label}>
-                    <dt className="text-xs text-gray-500 dark:text-gray-400">{label}</dt>
-                    <dd className="mt-1 break-words font-medium text-[#010E30] dark:text-white">
-                      {value || "-"}
-                    </dd>
+              {(() => {
+                const detail = selectedClassDetails;
+                const scheduledTime = detail.startTime
+                  .map(
+                    (start, index) =>
+                      `${formatScheduleTime(start)} - ${formatScheduleTime(detail.endTime[index])}`
+                  )
+                  .join(", ");
+                const commonClassInformation = [
+                  { label: "Class ID", value: detail.classId },
+                  { label: "Batch Name", value: detail.batchName || "Batch UX-A1" },
+                  { label: "Course Name", value: detail.course.courseName },
+                  { label: "Teacher Name", value: detail.teacher.teacherName },
+                  { label: "Class Type", value: selectedClassType },
+                  { label: "Class Topic", value: detail.subject },
+                ];
+                const completedClassInformation = [
+                  { label: "Class ID", value: detail.classId },
+                  { label: "Batch Name", value: detail.batchName || "Batch UX-A1" },
+                  { label: "Course Name", value: detail.course.courseName },
+                  { label: "Class Mode", value: detail.classMode },
+                  { label: "Teacher Name", value: detail.teacher.teacherName },
+                  { label: "Class Type", value: selectedClassType },
+                  { label: "Date", value: formatScheduleDate(detail.startDate) },
+                  { label: "Scheduled Time", value: scheduledTime },
+                  { label: "Duration", value: detail.duration || "35 Minutes" },
+                  { label: "Class Topic", value: detail.subject },
+                  { label: "Platform", value: detail.platform || "Google Meet" },
+                ];
+                const cancelledClassInformation = [
+                  { label: "Class ID", value: detail.classId },
+                  { label: "Batch Name", value: detail.batchName || "Batch UX-A1" },
+                  { label: "Course Name", value: detail.course.courseName },
+                  { label: "Teacher Name", value: detail.teacher.teacherName },
+                  { label: "Class Type", value: selectedClassType },
+                  { label: "Class Topic", value: detail.subject },
+                  { label: "Class Mode", value: detail.classMode },
+                  { label: "Date", value: formatScheduleDate(detail.startDate) },
+                  { label: "Scheduled Time", value: scheduledTime },
+                ];
+                const scheduleInformation = [
+                  { label: "Class Mode", value: detail.classMode },
+                  { label: "Date", value: formatScheduleDate(detail.startDate) },
+                  { label: "Scheduled Time", value: scheduledTime },
+                  { label: "Duration", value: detail.duration || "1 Hour" },
+                  { label: "Platform", value: detail.platform || "Google Meet" },
+                  {
+                    label: "Meeting Link",
+                    value:
+                      detail.meetingLink ||
+                      detail.classLink ||
+                      "meet.google.com/abc-defg-hij",
+                  },
+                ];
+                const attendanceStudents =
+                  detail.students || sampleAttendanceStudents;
+                const currentSchedule: ScheduleSnapshot = {
+                  classMode: detail.classMode,
+                  startDate: detail.startDate,
+                  startTime: detail.startTime,
+                  endTime: detail.endTime,
+                  duration: detail.duration || "1 Hour",
+                  platform: detail.platform || "Google Meet",
+                  meetingLink:
+                    detail.meetingLink ||
+                    detail.classLink ||
+                    "meet.google.com/abc-defg-hij",
+                };
+                const firstSchedule = detail.firstSchedule || currentSchedule;
+                const scheduleSnapshotItems = (schedule: ScheduleSnapshot) => {
+                  const dateTime = schedule.startTime
+                    .map(
+                      (start, index) =>
+                        `${formatScheduleTime(start)} - ${formatScheduleTime(schedule.endTime[index])}`
+                    )
+                    .join(", ");
+                  return [
+                    { label: "Class Mode", value: schedule.classMode },
+                    {
+                      label: "Date & Time",
+                      value: `${formatScheduleDate(schedule.startDate)} - ${dateTime}`,
+                    },
+                    { label: "Duration", value: schedule.duration },
+                    { label: "Platform", value: schedule.platform },
+                    { label: "Meeting Link", value: schedule.meetingLink },
+                  ];
+                };
+
+                if (selectedIsGroup && selectedIsCancelled) {
+                  return (
+                    <div className="space-y-3">
+                      <ClassDetailSection title="Class Information">
+                        <ClassDetailsGrid items={cancelledClassInformation} />
+                        <p className="mt-3 text-[10px] text-[#26354D]">
+                          <span className="mb-1 block text-[#64748B]">Class Description</span>
+                          {detail.description ||
+                            "Introduction to video editing tools and basic editing techniques."}
+                        </p>
+                      </ClassDetailSection>
+                      <ClassDetailSection title="Reason for Cancelling">
+                        <p className="text-[10px] text-[#26354D]">
+                          {detail.cancellationReason || "Teacher Unavailable"}
+                        </p>
+                      </ClassDetailSection>
+                      <StudentAttendanceList
+                        students={attendanceStudents}
+                        attendanceCount={detail.attendanceCount ?? 34}
+                      />
+                    </div>
+                  );
+                }
+
+                if (selectedIsOneToOne && selectedIsCancelled) {
+                  return (
+                    <div className="space-y-3">
+                      <ClassDetailSection title="Class Information">
+                        <ClassDetailsGrid items={cancelledClassInformation} />
+                        <p className="mt-3 text-[10px] text-[#26354D]">
+                          <span className="mb-1 block text-[#64748B]">Class Description</span>
+                          {detail.description ||
+                            "Introduction to video editing tools and basic editing techniques."}
+                        </p>
+                      </ClassDetailSection>
+                      <ClassDetailSection title="Reason for Cancelling">
+                        <p className="text-[10px] text-[#26354D]">
+                          {detail.cancellationReason || "Teacher Unavailable"}
+                        </p>
+                      </ClassDetailSection>
+                      <StudentInfoCard
+                        student={detail.studentInfo || sampleOneToOneStudent}
+                      />
+                    </div>
+                  );
+                }
+
+                if (selectedIsGroup && selectedIsCompleted) {
+                  return (
+                    <div className="space-y-3">
+                      <ClassDetailSection title="Class Information">
+                        <ClassDetailsGrid items={completedClassInformation} />
+                        <p className="mt-3 text-[10px] text-[#26354D]">
+                          <span className="mb-1 block text-[#64748B]">Class Description</span>
+                          {detail.description ||
+                            "Introduction to video editing tools and basic editing techniques."}
+                        </p>
+                      </ClassDetailSection>
+                      <StudentAttendanceList
+                        students={attendanceStudents}
+                        attendanceCount={detail.attendanceCount ?? 12}
+                        totalStudents={detail.totalStudents ?? 34}
+                      />
+                    </div>
+                  );
+                }
+
+                if (selectedIsOneToOne && selectedIsCompleted) {
+                  return (
+                    <div className="space-y-3">
+                      <ClassDetailSection title="Class Information">
+                        <ClassDetailsGrid items={completedClassInformation} />
+                        <p className="mt-3 text-[10px] text-[#26354D]">
+                          <span className="mb-1 block text-[#64748B]">Class Description</span>
+                          {detail.description ||
+                            "Introduction to video editing tools and basic editing techniques."}
+                        </p>
+                      </ClassDetailSection>
+                      <StudentInfoCard
+                        student={detail.studentInfo || sampleOneToOneStudent}
+                      />
+                    </div>
+                  );
+                }
+
+                if (selectedIsGroup && selectedIsRescheduled) {
+                  return (
+                    <div className="space-y-3">
+                      <ClassDetailSection title="Class Information">
+                        <ClassDetailsGrid items={commonClassInformation} />
+                        <p className="mt-3 text-[10px] text-[#26354D]">
+                          <span className="mb-1 block text-[#64748B]">Class Description</span>
+                          {detail.description ||
+                            "Introduction to video editing tools and basic editing techniques."}
+                        </p>
+                      </ClassDetailSection>
+                      <div className="grid gap-3 md:grid-cols-2">
+                        <ClassDetailSection title="First Schedule Information">
+                          <ClassDetailsGrid
+                            items={scheduleSnapshotItems(firstSchedule)}
+                          />
+                        </ClassDetailSection>
+                        <ClassDetailSection title="Rescheduled Information">
+                          <ClassDetailsGrid
+                            items={[
+                              ...scheduleSnapshotItems(currentSchedule),
+                              {
+                                label: "Reason for Rescheduling",
+                                value:
+                                  detail.rescheduleReason || "Teacher Unavailable",
+                              },
+                            ]}
+                          />
+                        </ClassDetailSection>
+                      </div>
+                      <StudentAttendanceList
+                        students={attendanceStudents}
+                        attendanceCount={detail.attendanceCount ?? 34}
+                        totalStudents={detail.totalStudents}
+                      />
+                    </div>
+                  );
+                }
+
+                if (selectedIsOneToOne && selectedIsRescheduled) {
+                  return (
+                    <div className="space-y-3">
+                      <ClassDetailSection title="Class Information">
+                        <ClassDetailsGrid items={commonClassInformation} />
+                        <p className="mt-3 text-[10px] text-[#26354D]">
+                          <span className="mb-1 block text-[#64748B]">Class Description</span>
+                          {detail.description ||
+                            "Introduction to video editing tools and basic editing techniques."}
+                        </p>
+                      </ClassDetailSection>
+                      <div className="grid gap-3 md:grid-cols-2">
+                        <ClassDetailSection title="First Schedule Information">
+                          <ClassDetailsGrid
+                            items={scheduleSnapshotItems(firstSchedule)}
+                          />
+                        </ClassDetailSection>
+                        <ClassDetailSection title="Rescheduled Information">
+                          <ClassDetailsGrid
+                            items={[
+                              ...scheduleSnapshotItems(currentSchedule),
+                              {
+                                label: "Reason for Rescheduling",
+                                value:
+                                  detail.rescheduleReason || "Teacher Unavailable",
+                              },
+                            ]}
+                          />
+                        </ClassDetailSection>
+                      </div>
+                      <StudentInfoCard
+                        student={detail.studentInfo || sampleOneToOneStudent}
+                      />
+                    </div>
+                  );
+                }
+
+                if (selectedIsGroup && selectedIsOngoing) {
+                  return (
+                    <div className="space-y-3">
+                      <ClassDetailSection title="Class Information">
+                        <ClassDetailsGrid
+                          items={[
+                            { label: "Class ID", value: detail.classId },
+                            { label: "Course Name", value: detail.course.courseName },
+                            { label: "Class Mode", value: detail.classMode },
+                            { label: "Class Type", value: selectedClassType },
+                            { label: "Teacher Name", value: detail.teacher.teacherName },
+                            { label: "Class Topic", value: detail.subject },
+                            { label: "Date", value: formatScheduleDate(detail.startDate) },
+                            { label: "Scheduled Time", value: scheduledTime },
+                            { label: "Platform", value: detail.platform || "Google Meet" },
+                            {
+                              label: "Meeting Link",
+                              value:
+                                detail.meetingLink ||
+                                detail.classLink ||
+                                "meet.google.com/abc-defg-hij",
+                            },
+                          ]}
+                        />
+                        <p className="mt-3 text-[10px] text-[#26354D]">
+                          <span className="mb-1 block text-[#64748B]">Class Description</span>
+                          {detail.description ||
+                            "Introduction to video editing tools and basic editing techniques."}
+                        </p>
+                      </ClassDetailSection>
+                      <StudentAttendanceList
+                        students={attendanceStudents}
+                        attendanceCount={detail.attendanceCount ?? 12}
+                        totalStudents={detail.totalStudents ?? 34}
+                      />
+                    </div>
+                  );
+                }
+
+                if (selectedIsOneToOne && selectedIsOngoing) {
+                  return (
+                    <div className="space-y-3">
+                      <ClassDetailSection title="Class Information">
+                        <ClassDetailsGrid
+                          items={[
+                            { label: "Class ID", value: detail.classId },
+                            { label: "Batch Name", value: detail.batchName || "Batch UX-A1" },
+                            { label: "Course Name", value: detail.course.courseName },
+                            { label: "Class Mode", value: detail.classMode },
+                            { label: "Teacher Name", value: detail.teacher.teacherName },
+                            { label: "Class Type", value: selectedClassType },
+                            { label: "Date", value: formatScheduleDate(detail.startDate) },
+                            { label: "Scheduled Time", value: scheduledTime },
+                            { label: "Platform", value: detail.platform || "Google Meet" },
+                            { label: "Duration", value: detail.duration || "35 Minutes" },
+                            {
+                              label: "Meeting Link",
+                              value:
+                                detail.meetingLink ||
+                                detail.classLink ||
+                                "meet.google.com/abc-defg-hij",
+                            },
+                            { label: "Class Topic", value: detail.subject },
+                          ]}
+                        />
+                      </ClassDetailSection>
+                      <StudentInfoCard
+                        student={detail.studentInfo || sampleOneToOneStudent}
+                      />
+                    </div>
+                  );
+                }
+
+                if (selectedIsGroup && selectedIsScheduled) {
+                  return (
+                    <div className="space-y-3">
+                      <ClassDetailSection title="Class Information">
+                        <ClassDetailsGrid items={commonClassInformation} />
+                        <p className="mt-3 text-[10px] text-[#26354D]">
+                          <span className="mb-1 block text-[#64748B]">Class Description</span>
+                          {detail.description ||
+                            "Introduction to video editing tools and basic editing techniques."}
+                        </p>
+                      </ClassDetailSection>
+                      <ClassDetailSection title="Schedule Information">
+                        <ClassDetailsGrid items={scheduleInformation} />
+                      </ClassDetailSection>
+                      <StudentAttendanceList
+                        students={attendanceStudents}
+                        attendanceCount={detail.attendanceCount ?? 34}
+                        totalStudents={detail.totalStudents}
+                      />
+                    </div>
+                  );
+                }
+
+                if (selectedIsOneToOne && selectedIsScheduled) {
+                  return (
+                    <div className="space-y-3">
+                      <ClassDetailSection title="Class Information">
+                        <ClassDetailsGrid items={commonClassInformation} />
+                      </ClassDetailSection>
+                      <ClassDetailSection title="Schedule Information">
+                        <ClassDetailsGrid items={scheduleInformation} />
+                      </ClassDetailSection>
+                      <StudentInfoCard
+                        student={detail.studentInfo || sampleOneToOneStudent}
+                      />
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="space-y-3">
+                    <ClassDetailSection title="Class Information">
+                      <ClassDetailsGrid
+                        items={[
+                          ...commonClassInformation,
+                          { label: "Class Mode", value: detail.classMode },
+                          { label: "Date", value: formatScheduleDate(detail.startDate) },
+                          { label: "Scheduled Time", value: scheduledTime },
+                          { label: "Status", value: detail.scheduleStatus },
+                        ]}
+                      />
+                    </ClassDetailSection>
                   </div>
-                ))}
-                {selectedClassDetails.classLink && (
-                  <div>
-                    <dt className="text-xs text-gray-500 dark:text-gray-400">Class Link</dt>
-                    <dd className="mt-1">
-                      <a
-                        href={selectedClassDetails.classLink}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="break-all font-medium text-[#576CBC] hover:underline"
-                      >
-                        {selectedClassDetails.classLink}
-                      </a>
-                    </dd>
-                  </div>
-                )}
-              </dl>
+                );
+              })()}
             </section>
           </div>
         )}
@@ -1192,7 +1951,7 @@ return (
               role="dialog"
               aria-modal="true"
               aria-labelledby="feedback-details-title"
-              className="relative w-full max-w-lg rounded-xl bg-white p-6 shadow-xl dark:bg-[#252525]"
+              className="relative max-h-[90vh] w-full max-w-3xl overflow-y-auto rounded-xl bg-white p-4 shadow-xl dark:bg-[#252525] sm:p-5"
             >
               <button
                 type="button"
@@ -1204,59 +1963,82 @@ return (
               </button>
               <h2
                 id="feedback-details-title"
-                className="mb-5 text-lg font-semibold text-[#010E30] dark:text-white"
+                className="mb-4 text-sm font-semibold text-[#010E30] dark:text-white"
               >
-                Feedback Details
+                Class Feedback Details
               </h2>
-              <dl className="grid grid-cols-1 gap-x-6 gap-y-4 text-sm sm:grid-cols-2">
-                {[
-                  ["Class ID", selectedFeedbackDetails.id],
-                  ["Teacher Name", selectedFeedbackDetails.teacher],
-                  ["Class", selectedFeedbackDetails.className],
-                  ["Date", selectedFeedbackDetails.date],
-                  ["Type", selectedFeedbackDetails.courseType],
-                ].map(([label, value]) => (
-                  <div key={label}>
-                    <dt className="text-xs text-gray-500 dark:text-gray-400">
-                      {label}
-                    </dt>
-                    <dd className="mt-1 break-words font-medium text-[#010E30] dark:text-white">
-                      {value}
-                    </dd>
+              {(() => {
+                const isGroupFeedback =
+                  formatClassType(selectedFeedbackDetails.classType) ===
+                  "Group Class";
+                const classFeedbacks = demoFeedbacks.filter(
+                  (feedback) =>
+                    feedback.id === selectedFeedbackDetails.id &&
+                    feedback.classType === selectedFeedbackDetails.classType
+                );
+                const averageRating =
+                  classFeedbacks.reduce(
+                    (total, feedback) => total + feedback.rating,
+                    0
+                  ) / Math.max(classFeedbacks.length, 1);
+                const classInformation = isGroupFeedback
+                  ? [
+                      { label: "Teacher", value: selectedFeedbackDetails.teacher },
+                      { label: "Batch Name", value: selectedFeedbackDetails.batchName },
+                      { label: "Course Name", value: selectedFeedbackDetails.courseName },
+                      { label: "Total Feedbacks", value: String(classFeedbacks.length) },
+                      {
+                        label: "Average Rating",
+                        value: `${averageRating.toFixed(1)} / 5`,
+                      },
+                      { label: "Class Topic", value: selectedFeedbackDetails.classTopic },
+                    ]
+                  : [
+                      { label: "Teacher", value: selectedFeedbackDetails.teacher },
+                      { label: "Batch Name", value: selectedFeedbackDetails.batchName },
+                      { label: "Course Name", value: selectedFeedbackDetails.courseName },
+                      { label: "Class Mode", value: selectedFeedbackDetails.classMode },
+                      { label: "Class Topic", value: selectedFeedbackDetails.classTopic },
+                      {
+                        label: "Average Rating",
+                        value: `${averageRating.toFixed(1)} / 5`,
+                      },
+                    ];
+
+                return (
+                  <div className="space-y-3">
+                    <ClassDetailSection title="Class Information">
+                      <ClassDetailsGrid items={classInformation} />
+                    </ClassDetailSection>
+                    {isGroupFeedback ? (
+                      <ClassDetailSection title="Feedback">
+                        <p className="mb-3 text-[9px] text-[#4568DA]">
+                          Showing {Math.min(3, classFeedbacks.length)} of{" "}
+                          {classFeedbacks.length} feedbacks
+                        </p>
+                        <div className="space-y-2">
+                          {classFeedbacks.slice(0, 3).map((feedback, index) => (
+                            <FeedbackCommentCard
+                              key={`${feedback.id}-${feedback.review}-${index}`}
+                              feedback={feedback}
+                            />
+                          ))}
+                        </div>
+                      </ClassDetailSection>
+                    ) : (
+                      <ClassDetailSection title="Student Feedback Details">
+                        <FeedbackCommentCard feedback={selectedFeedbackDetails} />
+                      </ClassDetailSection>
+                    )}
                   </div>
-                ))}
-                <div>
-                  <dt className="text-xs text-gray-500 dark:text-gray-400">
-                    Rating
-                  </dt>
-                  <dd className="mt-1 flex gap-1">
-                    {[1, 2, 3, 4, 5].map((star) => (
-                      <FaStar
-                        key={star}
-                        className={`h-4 w-4 ${
-                          selectedFeedbackDetails.rating >= star
-                            ? "text-[#FAAB3C]"
-                            : "text-gray-300"
-                        }`}
-                      />
-                    ))}
-                  </dd>
-                </div>
-                <div className="sm:col-span-2">
-                  <dt className="text-xs text-gray-500 dark:text-gray-400">
-                    Feedback
-                  </dt>
-                  <dd className="mt-1 leading-5 text-[#010E30] dark:text-white">
-                    {selectedFeedbackDetails.feedback}
-                  </dd>
-                </div>
-              </dl>
+                );
+              })()}
             </section>
           </div>
         )}
 
         {/* Pagination */}
-        <div className="flex justify-end mt-3">
+        <div className="flex justify-end">
           <Pagination
             currentPage={currentPage}
             totalPages={totalPages}

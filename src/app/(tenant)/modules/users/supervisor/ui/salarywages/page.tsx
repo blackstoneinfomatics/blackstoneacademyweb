@@ -293,7 +293,7 @@ export default function SupervisorSalaryWagesPage() {
   const [toDate, setToDate] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
+  const [setLoadError] = useState("");
   const [isDemoData, setIsDemoData] = useState(false);
   const [actionOpenIndex, setActionOpenIndex] = useState<number | null>(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);
@@ -631,7 +631,7 @@ export default function SupervisorSalaryWagesPage() {
       />
 
       <main className="space-y-3 pb-5">
-        <section className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <section className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           {[
             {
               title: "Total Salary Paid",
@@ -644,27 +644,29 @@ export default function SupervisorSalaryWagesPage() {
               employees: pendingEmployeeCount,
             },
           ].map((card) => (
-            <div
+            <article
               key={card.title}
-              className="flex min-h-[78px] items-center justify-between rounded-lg bg-[#FAFAFB] px-4 py-3 shadow-sm dark:bg-[#343434]"
+              className="rounded-xl bg-[#F3F4FB] p-2.5 dark:bg-[#252525]"
             >
-              <div>
-                <h2 className="text-base font-semibold text-[#6D82C7]">
-                  {card.title}
-                </h2>
-                <p className="mt-1 text-xl font-bold text-[#6379C1]">
-                  {formatCurrency(card.amount)}
-                </p>
+              <div className="min-h-[96px] rounded-lg bg-[#fdfdfe] px-3 py-3 shadow-[0_1px_4px_0_rgba(0,0,0,0.06)] dark:border-gray-700 dark:bg-[#343434] sm:px-4">
+                <div className="flex items-start justify-between gap-3">
+                  <h2 className="text-base font-semibold leading-5 text-[#5D73C6]">
+                    {card.title}
+                  </h2>
+                  <p className="shrink-0 text-right text-xs font-semibold text-[#5D73C6]">
+                    Employees: {card.employees}
+                  </p>
+                </div>
+                <div className="mt-3 flex items-end justify-between gap-3">
+                  <p className="text-xl font-bold leading-6 text-[#5D73C6]">
+                    {formatCurrency(card.amount)}
+                  </p>
+                  <p className="text-right text-[11px] leading-4 text-[#7184C7]">
+                    60% increase than Last Month
+                  </p>
+                </div>
               </div>
-              <div className="text-right">
-                <p className="text-[12px] font-semibold text-[#6379C1]">
-                  Employees: {card.employees}
-                </p>
-                <p className="mt-5 text-[11px] text-[#7586BB]">
-                  60% increase than Last Month
-                </p>
-              </div>
-            </div>
+            </article>
           ))}
         </section>
 
@@ -898,7 +900,7 @@ export default function SupervisorSalaryWagesPage() {
               <tbody>
                 {loading ? (
                   <tr>
-                    <td colSpan={11} className="px-3 py-8 text-center text-gray-500">
+                    <td colSpan={11} className="px-3 text-[11px] py-8 text-center text-gray-500">
                       Loading salary records...
                     </td>
                   </tr>

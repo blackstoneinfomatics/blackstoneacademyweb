@@ -8,7 +8,7 @@ import {
   Users,
 } from "lucide-react";
 import BaseLayout3 from "@/app/(tenant)/modules/users/supervisor/components/BaseLayout3";
-import SupervisorHeader from "../../components/supervisorHeader";
+import SupervisorHeader from "../../../components/supervisorHeader";
 import TeacherDetailsTabs from "./TeacherDetailsTabs";
 import {
   TeacherClass,
