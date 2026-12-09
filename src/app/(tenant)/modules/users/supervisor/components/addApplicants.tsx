@@ -734,8 +734,8 @@ const handleSubmit = async (e: React.FormEvent) => {
         : 0;
     const employmentType = ({
       "Full Time": "full-time",
-      "Part Time": "part-time",
-      "half-time": "part-time",
+      "Part Time": "half-time",
+      "Hourly base": "hourly",
       Contract: "contract",
     } as Record<string, string>)[addApplicantForm.employmentType] ||
       addApplicantForm.employmentType;
