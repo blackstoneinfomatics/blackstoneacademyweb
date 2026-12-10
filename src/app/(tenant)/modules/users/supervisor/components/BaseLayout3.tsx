@@ -1,224 +1,3 @@
-// "use client";
-
-// import { ReactNode, useEffect, useState } from "react";
-// import { IconBaseProps } from "react-icons";
-// import Image from "next/image";
-// import Link from "next/link";
-// import { usePathname } from "next/navigation";
-// import { RiDashboardFill } from "react-icons/ri";
-// import {
-//   MdContactSupport,
-//   MdOutlineContactSupport,
-//   MdConfirmationNumber,
-//   MdGroupAdd,
-// } from "react-icons/md";
-// import { IoPeopleSharp } from "react-icons/io5";
-// import { FaBookOpenReader } from "react-icons/fa6";
-// import { LuMessagesSquare } from "react-icons/lu";
-// import { FaBriefcase } from "react-icons/fa";
-// import { BsPersonFillCheck, BsCashCoin } from "react-icons/bs";
-// import { BiSolidCalendarEvent } from "react-icons/bi";
-// import { MdForum } from "react-icons/md";
-// import { PermissionsContext } from "../../../../../../contexts/PermissionsContext";
-
-// interface Props {
-//   readonly children: ReactNode | ReactNode[];
-// }
-
-// const SidebarItems = [
-//   {
-//     name: "Dashboard",
-//     href: "/modules/users/supervisor/ui/dashboard",
-//     icon: RiDashboardFill,
-//   },
-//   {
-//     name: "Recruitment",
-//     href: "/modules/users/supervisor/ui/recruitment",
-//     icon: (props: IconBaseProps) => (
-//       <MdGroupAdd
-//         {...props}
-//         className={`${props.className || ""} -scale-x-100`}
-//       />
-//     ),
-//   },
-//   {
-//     name: "Meeting & Training",
-//     href: "/modules/users/supervisor/ui/meetingandtraining",
-//     icon: FaBriefcase,
-//   },
-//   {
-//     name: "Teachers Manage",
-//     href: "/modules/users/supervisor/ui/teachers",
-//     icon: FaBookOpenReader,
-//   },
-//   {
-//     name: "Attendance Manage",
-//     href: "/modules/users/supervisor/ui/attendance",
-//     icon: BsPersonFillCheck,
-//   },
-//   {
-//     name: "Leave Management",
-//     href: "/modules/users/supervisor/ui/Leavemanagement",
-//     icon: BiSolidCalendarEvent,
-//   },
-//   {
-//     name: "Salary and Wages",
-//     href: "/modules/users/supervisor/ui/salarywages",
-//     icon: BsCashCoin,
-//   },
-//   {
-//     name: "Messages",
-//     href: "/modules/users/supervisor/ui/chat",
-//     icon: MdForum,
-//   },
-//   {
-//     name: "Tickets",
-//     href: "/modules/users/supervisor/ui/tickets",
-//     icon: MdConfirmationNumber,
-//   },
-//   {
-//     name: "Support",
-//     href: "/modules/users/supervisor/ui/support",
-//     icon: MdOutlineContactSupport,
-//   },
-// ];
-
-// function Sidebar3() {
-//   const pathname = usePathname();
-//   const [permissions, setPermissions] = useState<any>({});
-
-//   useEffect(() => {
-//     const roleAccessRaw = localStorage.getItem("SupervisorRolePermission");
-//     if (roleAccessRaw) {
-//       try {
-//         const roleAccess = JSON.parse(roleAccessRaw);
-//         const modules = roleAccess?.supervisormodules || roleAccess;
-//         setPermissions(modules);
-//       } catch (error) {
-//         console.error("❌ Invalid SupervisorRolePermission JSON", error);
-//       }
-//     }
-//   }, []);
-
-//   return (
-//     <div className="sidebar__wrapper bg-[#012A4A] dark:bg-[#1D1D1D] p-2 h-full w-full max-w-full overflow-y-auto flex flex-col">
-//       {/* Logo Section */}
-//       <div className="flex items-center gap-2 mb-2 px-2">
-//         <Image
-//           src="/assets/images/blackstone.png"
-//           width={150}
-//           height={160}
-//           className="h-[94px] w-auto sm:h-[110px] xl:h-[125px] object-contain"
-//           alt="Blackstone logo"
-//         />
-//       </div>
-
-//       {/* Menu List */}
-//       <ul className="space-y-2 flex-1">
-//         {SidebarItems.map(({ name, href, icon: Icon }) => {
-//           const key = name.toLowerCase().replace(/\s+/g, "");
-//           const modulePermission = permissions?.[key] || {};
-//           const hasReadAccess = modulePermission.read ?? true;
-//           return (
-//             <li key={name}>
-//               <Link
-//                 href={hasReadAccess ? href : "#"}
-//                 className="block no-underline"
-//               >
-//                 <button
-//                   className={`w-full flex items-center gap-3 px-3 py-3.5
-//                     text-[10px] sm:text-[12px] xl:text-[13px]
-//                     cursor-${hasReadAccess ? "pointer" : "not-allowed"} rounded transition-colors duration-200
-//                     ${
-//                       pathname === href
-//                         ? "text-white font-medium bg-[#576CBC]"
-//                         : hasReadAccess
-//                           ? "text-[#818790] hover:text-[#a0c4ff]"
-//                           : "text-[#818790] hover:text-[#a0c4ff] opacity-70"
-//                     }
-//                   `}
-//                   disabled={!hasReadAccess}
-//                 >
-//                   <span className="text-[18px] w-5 flex justify-center">
-//                     <Icon size={20} />
-//                   </span>
-//                   <span className="flex-1 text-left">{name}</span>
-//                 </button>
-//               </Link>
-//             </li>
-//           );
-//         })}
-//       </ul>
-//     </div>
-//   );
-// }
-
-// export default function BaseLayout3({ children }: Props) {
-//   const [permissions, setPermissions] = useState<any>({});
-//   const [scale, setScale] = useState(1);
-
-//   useEffect(() => {
-//     const roleAccessRaw = localStorage.getItem("AcademicRolePermission");
-//     if (roleAccessRaw) {
-//       try {
-//         const roleAccess = JSON.parse(roleAccessRaw);
-//         const modules = roleAccess?.academicmodules || roleAccess;
-//         setPermissions(modules);
-//       } catch (error) {
-//         console.error("❌ Invalid AcademicRolePermission JSON", error);
-//       }
-//     }
-//   }, []);
-
-//   useEffect(() => {
-//     const dpi = window.devicePixelRatio;
-//     if (dpi === 1.25) setScale(0.99);
-//     else if (dpi === 1.5) setScale(0.985);
-//     else if (dpi === 1.75) setScale(0.96);
-//     else if (dpi === 2) setScale(0.94);
-//     else setScale(1);
-//   }, []);
-
-//   const inverseScale = 1 / scale;
-
-//   return (
-//     <PermissionsContext.Provider value={permissions}>
-//       <div
-//         style={{
-//           width: `100vw`,
-//           height: `100vh`,
-//           overflow: "hidden",
-//         }}
-//         className="bg-[#E4E7F4] dark:bg-[#252525] text-black dark:text-white"
-//       >
-//         <div
-//           style={{
-//             transform: `scale(${scale})`,
-//             transformOrigin: "top left",
-//             width: `${100 * inverseScale}vw`,
-//             height: `${100 * inverseScale}vh`,
-//           }}
-//           className="grid grid-cols-1 md:grid-cols-[240px_1fr] transition-all"
-//         >
-//           {/* Sidebar */}
-//           <div className="hidden md:block min-h-screen bg-[#012A4A] dark:bg-[#001E34] overflow-y-auto">
-//             <Sidebar3 />
-//           </div>
-
-//           {/* Main Content */}
-//           <div className="overflow-y-auto py-2 px-4 scrollbar-none h-screen">
-//             {children}
-//           </div>
-//         </div>
-//       </div>
-//     </PermissionsContext.Provider>
-//   );
-// }
-
-
-
-
-
 "use client";
 
 import { ReactNode, useEffect, useState } from "react";
@@ -239,12 +18,11 @@ import { FaBriefcase } from "react-icons/fa";
 import { BsPersonFillCheck, BsCashCoin } from "react-icons/bs";
 import { BiSolidCalendarEvent } from "react-icons/bi";
 import {
-  LuPanelLeftClose,
-  LuPanelLeftOpen,
+  LuChevronLeft,
+  LuChevronRight,
   LuShieldCheck,
   LuMenu,
   LuX,
-  LuUserRound,
 } from "react-icons/lu";
 
 import { PermissionsContext } from "../../../../../../contexts/PermissionsContext";
@@ -340,17 +118,57 @@ const SidebarGroups = [
 interface SidebarProps {
   collapsed: boolean;
   permissions: Permissions;
-  onToggle: () => void;
   onNavigate: () => void;
+}
+
+interface SidebarTooltipProps {
+  label: string;
+  placement?: "left" | "right";
+}
+
+const tooltipBubbleClass =
+  "whitespace-nowrap rounded-md border border-white/10 bg-[#012A4A] px-2.5 py-1.5 text-xs font-medium text-white shadow-lg dark:bg-[#1D1D1D]";
+
+function SidebarTooltip({
+  label,
+  placement = "right",
+}: SidebarTooltipProps) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`pointer-events-none absolute top-1/2 z-[100]
+        -translate-y-1/2 opacity-0 transition-opacity duration-150
+        group-hover:opacity-100 group-focus-visible:opacity-100
+        ${placement === "right" ? "left-full ml-2" : "right-full mr-2"}
+        ${tooltipBubbleClass}`}
+    >
+      {label}
+    </span>
+  );
 }
 
 function Sidebar3({
   collapsed,
   permissions,
-  onToggle,
   onNavigate,
 }: SidebarProps) {
   const pathname = usePathname();
+  const [menuTooltip, setMenuTooltip] = useState<{
+    label: string;
+    top: number;
+    left: number;
+  } | null>(null);
+
+  const showMenuTooltip = (label: string, target: HTMLElement) => {
+    if (!collapsed && label !== "Access restricted") return;
+
+    const bounds = target.getBoundingClientRect();
+    setMenuTooltip({
+      label,
+      top: bounds.top + bounds.height / 2,
+      left: bounds.right + 8,
+    });
+  };
 
   return (
     <aside
@@ -358,11 +176,10 @@ function Sidebar3({
         bg-[#012A4A] dark:bg-[#1D1D1D]
         text-white"
     >
-      {/* Logo Section */}
+{/* Logo Section */}
       <div
-        className={`relative flex shrink-0 items-center
-          border-b border-white/[0.08]
-          ${collapsed ? "justify-center px-2 py-5" : "px-5 py-3"}`}
+        className={`flex shrink-0 items-center justify-center border-b border-white/[0.08]
+          ${collapsed ? "px-2 py-4" : "px-4 py-3"}`}
       >
         <Image
           src="/assets/images/blackstone.png"
@@ -370,38 +187,12 @@ function Sidebar3({
           height={160}
           alt="Blackstone Academy"
           className={`object-contain transition-all duration-300
-            ${collapsed ? "h-12 w-12" : "h-[85px] w-auto"}`}
+            ${collapsed ? "h-12 w-12" : "h-[85px] w-auto max-w-full"}`}
         />
-
-        {!collapsed && (
-          <button
-            onClick={onToggle}
-            title="Collapse sidebar"
-            aria-label="Collapse sidebar"
-            className="absolute right-3 top-4 hidden rounded-lg
-              p-1.5 text-[#91A9BF] transition-colors
-              hover:bg-white/10 hover:text-white md:flex"
-          >
-            <LuPanelLeftClose size={18} />
-          </button>
-        )}
       </div>
 
-      {/* Expand Button */}
-      {collapsed && (
-        <button
-          onClick={onToggle}
-          title="Expand sidebar"
-          aria-label="Expand sidebar"
-          className="mx-auto mt-3 rounded-lg p-2
-            text-[#91A9BF] hover:bg-white/10 hover:text-white"
-        >
-          <LuPanelLeftOpen size={18} />
-        </button>
-      )}
-
       {/* Portal Information */}
-      {!collapsed && (
+      {/* {!collapsed && (
         <div className="mx-3 mt-4 flex shrink-0 items-center
           gap-2.5 rounded-xl border border-white/[0.08]
           bg-white/[0.04] p-2.5"
@@ -422,12 +213,13 @@ function Sidebar3({
             </p>
           </div>
         </div>
-      )}
+      )} */}
 
       {/* Navigation */}
       <nav
         className="mt-5 min-h-0 flex-1 space-y-5
           overflow-y-auto px-3 pb-4 scrollbar-none"
+        onScroll={() => setMenuTooltip(null)}
       >
         {SidebarGroups.map((group) => (
           <div key={group.title}>
@@ -494,12 +286,24 @@ function Sidebar3({
                 );
 
                 return (
-                  <li key={name}>
+                  <li
+                    key={name}
+                    onMouseEnter={(event) =>
+                      showMenuTooltip(
+                        hasReadAccess ? name : "Access restricted",
+                        event.currentTarget
+                      )
+                    }
+                    onMouseLeave={() => setMenuTooltip(null)}
+                  >
                     {hasReadAccess ? (
                       <Link
                         href={href}
                         onClick={onNavigate}
-                        title={collapsed ? name : undefined}
+                        onFocus={(event) =>
+                          showMenuTooltip(name, event.currentTarget)
+                        }
+                        onBlur={() => setMenuTooltip(null)}
                         aria-current={isActive ? "page" : undefined}
                         aria-label={name}
                         className={itemClass}
@@ -509,7 +313,6 @@ function Sidebar3({
                     ) : (
                       <button
                         disabled
-                        title="Access restricted"
                         className={itemClass}
                       >
                         {content}
@@ -522,6 +325,16 @@ function Sidebar3({
           </div>
         ))}
       </nav>
+      {menuTooltip && (
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none fixed z-[100] -translate-y-1/2
+            ${tooltipBubbleClass}`}
+          style={{ top: menuTooltip.top, left: menuTooltip.left }}
+        >
+          {menuTooltip.label}
+        </span>
+      )}
     </aside>
   );
 }
@@ -577,6 +390,8 @@ export default function BaseLayout3({ children }: Props) {
     );
   };
 
+  const toggleLabel = collapsed ? "Expand sidebar" : "Collapse sidebar";
+
   return (
     <PermissionsContext.Provider value={permissions}>
       <div
@@ -586,16 +401,31 @@ export default function BaseLayout3({ children }: Props) {
       >
         {/* Desktop Sidebar */}
         <div
-          className={`hidden h-full shrink-0 overflow-hidden
+          className={`relative z-20 hidden h-full shrink-0 overflow-visible
             transition-[width] duration-300 ease-in-out md:block
             ${collapsed ? "w-[76px]" : "w-[240px]"}`}
         >
           <Sidebar3
             collapsed={collapsed}
             permissions={permissions}
-            onToggle={toggleSidebar}
             onNavigate={() => {}}
           />
+
+          {/* Sidebar Edge Toggle */}
+          <button
+            type="button"
+            onClick={toggleSidebar}
+            aria-label={toggleLabel}
+            aria-expanded={!collapsed}
+            className="group absolute right-0 top-[30px] z-50 flex h-[25px] w-[25px]
+              translate-x-1/2 items-center justify-center rounded-full
+              bg-[#576cbc] text-[#fff] shadow-[0_2px_8px_rgba(0,0,0,0.08)]
+              transition-colors duration-200 hover:bg-[#F1F5F9]
+              hover:text-[#576CBC] dark:bg-[#303030] dark:text-white border-[4px] border-[#012a4a]"
+          >
+            {collapsed ? <LuChevronLeft size={15} /> : <LuChevronRight size={15} />}
+            <SidebarTooltip label={toggleLabel} />
+          </button>
         </div>
 
         {/* Mobile Sidebar Overlay */}
@@ -618,16 +448,16 @@ export default function BaseLayout3({ children }: Props) {
           <button
             onClick={() => setMobileOpen(false)}
             aria-label="Close sidebar"
-            className="absolute right-3 top-4 z-10
+            className="group absolute right-3 top-4 z-10
               rounded-lg p-2 text-white hover:bg-white/10"
           >
             <LuX size={20} />
+            <SidebarTooltip label="Close sidebar" placement="left" />
           </button>
 
           <Sidebar3
             collapsed={false}
             permissions={permissions}
-            onToggle={() => {}}
             onNavigate={() => setMobileOpen(false)}
           />
         </div>
@@ -644,10 +474,11 @@ export default function BaseLayout3({ children }: Props) {
             <button
               onClick={() => setMobileOpen(true)}
               aria-label="Open sidebar"
-              className="rounded-lg p-2 text-[#576CBC]
+              className="group relative rounded-lg p-2 text-[#576CBC]
                 hover:bg-[#576CBC]/10"
             >
               <LuMenu size={22} />
+              <SidebarTooltip label="Open sidebar" />
             </button>
 
             <span className="text-sm font-semibold">
