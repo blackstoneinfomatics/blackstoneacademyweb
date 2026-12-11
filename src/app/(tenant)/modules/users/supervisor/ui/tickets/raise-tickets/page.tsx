@@ -24,24 +24,54 @@ interface RaiseTicketsContentProps {
 interface RaisedTicketItem {
     ticketId: string;
     fromRole: string;
+    role: string;
+    tenantName: string;
     subject: string;
     category: string;
     priority: "High" | "Medium" | "Low" | string;
     status: "Open" | "Pending" | "Resolved" | "In Progress" | string;
     raisedOn: string;
+    createdOn: string;
+    resolvedOn: string;
     description?: string;
+    attachments: TicketAttachment[];
+    acknowledgedByName?: string | null;
+    acknowledgedByRole?: string | null;
+    acknowledgementMessage?: string | null;
+}
+
+interface TicketHistoryEvent {
+    action: string;
+    fromRole?: string;
+    fromUserName?: string | null;
+    createdAt?: string;
+}
+
+interface TicketAttachment {
+    fileName: string;
+    fileUrl: string;
+    mimeType?: string;
 }
 
 interface ApiTicket {
     ticketNumber: string;
+    tenantName?: string;
+    assignedByName?: string;
     fromRole?: string;
     createdByRole?: string;
+    history?: TicketHistoryEvent[];
     subject: string;
     category: string;
     priority: string;
     status: string;
     createdAt: string;
+    acknowledgedAt?: string | null;
+    acknowledgedByName?: string | null;
+    acknowledgedByRole?: string | null;
+    acknowledgementMessage?: string | null;
+    resolvedAt?: string | null;
     description?: string;
+    attachments?: TicketAttachment[] | null;
 }
 
 interface TicketsResponse {
@@ -67,6 +97,15 @@ const INITIAL_FILTERS: FilterState = {
     fromDate: "",
     toDate: "",
 };
+
+const formatTicketDate = (date?: string | null) =>
+    date
+        ? new Date(date).toLocaleDateString("en-US", {
+            year: "numeric",
+            month: "short",
+            day: "2-digit",
+        })
+        : "—";
 
 const priorityBadgeClass = (priority: string) => {
     switch (priority?.toLowerCase()) {
@@ -136,22 +175,42 @@ export default function RaiseTicketsContent({
                     );
                 }
 
-                setTickets(result.data.tickets.map((ticket) => ({
-                    ticketId: ticket.ticketNumber,
-                    fromRole: ticket.fromRole || ticket.createdByRole || "—",
-                    subject: ticket.subject,
-                    category: ticket.category.replace(/_/g, " "),
-                    priority: ticket.priority,
-                    status: ticket.status,
-                    raisedOn: ticket.createdAt
-                        ? new Date(ticket.createdAt).toLocaleDateString("en-US", {
-                            year: "numeric",
-                            month: "short",
-                            day: "2-digit",
-                        })
-                        : "—",
-                    description: ticket.description,
-                })));
+                setTickets(result.data.tickets.map((ticket) => {
+                    const history = ticket.history ?? [];
+                    const createdEvent =
+                        history.find((event) => event.action === "CREATED") ?? history[0];
+                    const role =
+                        createdEvent?.fromRole || ticket.fromRole || ticket.createdByRole || "—";
+                    const tenantName =
+                        createdEvent?.fromUserName ||
+                        ticket.tenantName ||
+                        ticket.assignedByName ||
+                        "—";
+                    const createdOn = formatTicketDate(
+                        createdEvent?.createdAt || ticket.createdAt,
+                    );
+
+                    return {
+                        ticketId: ticket.ticketNumber,
+                        fromRole: role,
+                        role,
+                        tenantName,
+                        subject: ticket.subject,
+                        category: ticket.category.replace(/_/g, " "),
+                        priority: ticket.priority,
+                        status: ticket.status,
+                        raisedOn: createdOn,
+                        createdOn,
+                        resolvedOn: formatTicketDate(
+                            ticket.acknowledgedAt || ticket.resolvedAt,
+                        ),
+                        description: ticket.description,
+                        attachments: ticket.attachments ?? [],
+                        acknowledgedByName: ticket.acknowledgedByName,
+                        acknowledgedByRole: ticket.acknowledgedByRole,
+                        acknowledgementMessage: ticket.acknowledgementMessage,
+                    };
+                }));
             } catch (error) {
                 if (error instanceof Error && error.name === "AbortError") return;
                 setLoadError(
@@ -225,13 +284,13 @@ export default function RaiseTicketsContent({
                             value={search}
                             onChange={(e) => { setSearch(e.target.value); setCurrentPage(1); }}
                             placeholder="Search by keyword"
-                            className="ml-2 w-full bg-transparent text-sm text-[#444] outline-none placeholder:text-[#A5AAB4] dark:text-[#E2E2E2] dark:placeholder:text-[#8A8A8A]"
+                            className="ml-2 w-full bg-transparent text-xs text-[#444] outline-none placeholder:text-[#A5AAB4] dark:text-[#E2E2E2] dark:placeholder:text-[#8A8A8A]"
                         />
                     </div>
                     <div className="border-b border-[#E6EAF2] dark:border-[#3F3F3F] md:border-b-0 md:border-r">
                         <button
                             onClick={() => { setDraftFilters({ ...appliedFilters }); setShowFilterPanel(true); }}
-                            className="flex h-12 w-full items-center justify-between px-4 text-sm text-[#80848E] transition hover:bg-gray-50 dark:text-[#B5B5B5] dark:hover:bg-[#2F2F2F]"
+                            className="flex h-12 w-full items-center justify-between px-4 text-xs text-[#80848E] transition hover:bg-gray-50 dark:text-[#B5B5B5] dark:hover:bg-[#2F2F2F]"
                         >
                             <div className="flex items-center gap-2">
                                 <SlidersHorizontal size={16} />
@@ -243,7 +302,7 @@ export default function RaiseTicketsContent({
                             <ChevronDown size={16} />
                         </button>
                     </div>
-                    <div className="flex h-12 items-center px-4 text-sm text-[#80848E] dark:text-[#B5B5B5]">
+                    <div className="flex h-12 items-center px-4 text-xs text-[#80848E] dark:text-[#B5B5B5]">
                         Showing {showingStart}-{showingEnd} of {filteredItems.length}
                     </div>
                 </div>
@@ -251,7 +310,7 @@ export default function RaiseTicketsContent({
                 <div className="overflow-x-auto scrollbar-thin">
                     <div className="max-h-[520px] overflow-y-auto scrollbar-none">
                         <table className="min-w-full text-xs border-collapse table-fixed">
-                            <thead className="text-[14px] bg-[#4C6993] text-white dark:bg-[#44699d] sticky top-0 z-10">
+                            <thead className="text-[12px] bg-[#4C6993] text-white dark:bg-[#44699d] sticky top-0 z-10">
                                 <tr>
                                     {["Ticket ID", "Role", "Subject", "Category", "Priority", "Status", "Raised On", "Action"].map((header) => (
                                         <th key={header} className="py-4 px-2 font-medium text-left border border-[#466993]">{header}</th>
@@ -267,7 +326,7 @@ export default function RaiseTicketsContent({
                                     paginatedItems.map((item, index) => {
                                         const rowId = `${item.ticketId}-${index}`;
                                         return (
-                                            <tr key={rowId} className="text-[12px] text-[#24324B] dark:text-gray-200 odd:bg-[#f8f8f8] even:bg-[#ffffff] dark:odd:bg-[#2c2c2c] dark:even:bg-[#303030]">
+                                            <tr key={rowId} className="text-[11px] text-[#24324B] dark:text-gray-200 odd:bg-[#f8f8f8] even:bg-[#ffffff] dark:odd:bg-[#2c2c2c] dark:even:bg-[#303030]">
                                                 <td className="py-4 px-2 font-medium">{item.ticketId}</td>
                                                 <td className="py-4 px-2">{item.fromRole}</td>
                                                 <td className="py-4 px-2 truncate">{item.subject}</td>
@@ -280,11 +339,11 @@ export default function RaiseTicketsContent({
                                                         <BsThreeDotsVertical size={16} />
                                                     </button>
                                                     {openMenu === rowId && (
-                                                        <div className="absolute right-16 top-12 z-50 w-full rounded-lg border border-gray-200 bg-white text-gray-800 shadow-lg dark:border-gray-700 dark:bg-[#2c2c2c] dark:text-gray-100">
-                                                            <button className="w-full text-[#010e30] dark:text-[#fff] border-b px-2 py-2 text-center text-[11px] hover:bg-gray-100 dark:border-gray-700 dark:hover:bg-gray-700" onClick={() => { setOpenMenu(null); setViewTicketModal(item); }}>
+                                                        <div className="absolute right-4 top-10 z-50 w-40 rounded-lg border border-[#d4d4d4] bg-white text-gray-800 shadow-lg dark:border-gray-700 dark:bg-[#2c2c2c] dark:text-gray-100">
+                                                            <button className="w-full border-b px-4 py-2 text-center text-xs hover:bg-[#fff] dark:border-gray-700 dark:hover:bg-gray-700" onClick={() => { setOpenMenu(null); setViewTicketModal(item); }}>
                                                                 View Details
                                                             </button>
-                                                            <button className="w-full px-4 py-2 text-center text-[11px] text-[#98A2B3] dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-gray-700" onClick={() => setOpenMenu(null)}>
+                                                            <button className="w-full border-b px-4 py-2 text-center text-xs hover:bg-[#fff] dark:border-gray-700 dark:hover:bg-gray-700" onClick={() => setOpenMenu(null)}>
                                                                 Cancel
                                                             </button>
                                                         </div>
@@ -373,7 +432,7 @@ export default function RaiseTicketsContent({
                 </div>
             )}
 
-            {viewTicketModal && <ViewTicketModal ticket={viewTicketModal} onClose={() => setViewTicketModal(null)} priorityBadgeClass={priorityBadgeClass} />}
+            {viewTicketModal && <ViewTicketModal ticket={viewTicketModal} tokenStorageKey={tokenStorageKey} onClose={() => setViewTicketModal(null)} priorityBadgeClass={priorityBadgeClass} />}
             {showRaiseTicket && (
                 <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4">
                     <div className="w-full max-w-2xl overflow-hidden rounded-xl bg-white shadow-xl dark:bg-[#2C2C2C]">

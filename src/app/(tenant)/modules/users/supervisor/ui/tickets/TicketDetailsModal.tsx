@@ -18,6 +18,13 @@ interface TicketDetails {
     resolvedOn?: string;
     description?: string;
     status?: string;
+    attachments?: TicketAttachment[];
+}
+
+interface TicketAttachment {
+    fileName: string;
+    fileUrl: string;
+    mimeType: string;
 }
 
 interface TicketActionResponse {
@@ -209,6 +216,50 @@ export default function TicketDetailsModal({
     }, [actionType, forwardAction, nextRole, nextRoleLabel, tokenStorageKey]);
 
     if (!ticket || !isPortalReady) return null;
+
+    const handleDownloadAttachment = async (attachment: TicketAttachment) => {
+        const token = localStorage.getItem(tokenStorageKey);
+        if (!token) {
+            toast.error("Your session has expired. Please sign in again.");
+            return;
+        }
+
+        try {
+            const apiBase = AppApiEndpoints.API_END_POINT.replace(/\/$/, "");
+            const apiOrigin = new URL(apiBase).origin;
+            const attachmentUrl = new URL(
+                /^https?:\/\//i.test(attachment.fileUrl)
+                    ? attachment.fileUrl
+                    : `${apiBase}${attachment.fileUrl.startsWith("/") ? "" : "/"}${attachment.fileUrl}`,
+            );
+            if (attachmentUrl.origin !== apiOrigin) {
+                throw new Error("Attachment URL is not on the configured API host.");
+            }
+
+            const response = await fetch(attachmentUrl, {
+                headers: { Authorization: `Bearer ${token}` },
+            });
+            if (!response.ok) {
+                throw new Error(`Unable to download attachment (HTTP ${response.status}).`);
+            }
+
+            const objectUrl = URL.createObjectURL(await response.blob());
+            const link = document.createElement("a");
+            link.href = objectUrl;
+            link.download = attachment.fileName;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+        } catch (error) {
+            console.error("Failed to download ticket attachment:", error);
+            toast.error(
+                error instanceof Error
+                    ? error.message
+                    : "Unable to download attachment. Please try again.",
+            );
+        }
+    };
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files && e.target.files[0]) {
@@ -410,10 +461,10 @@ export default function TicketDetailsModal({
 
                 <div className="px-6 pb-6 space-y-5">
                     {/* Top Info Card */}
-                    <div className="bg-[#FAFAFA] border border-[#EAECF0] rounded-xl p-5 dark:bg-[#343434] dark:border-[#4A4A4A]">
+                    <div className="bg-[#F0F0F0] border border-[#EAECF0] rounded-xl p-5 dark:bg-[#343434] dark:border-[#4A4A4A]">
                         <h3 className="text-[14px] font-semibold text-[#344054] dark:text-gray-300 mb-4">Ticket Information</h3>
 
-                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-4 gap-x-2">
+                        <div className="grid grid-cols-2 sm:grid-cols-5 gap-y-5 gap-x-2">
                             <div>
                                 <p className="text-[12px] text-[#010e30] dark:text-gray-400 mb-1">Ticket ID</p>
                                 <p className="text-[11px] font-medium text-[#313b56] dark:text-white">{ticket.ticketId}</p>
@@ -456,23 +507,43 @@ export default function TicketDetailsModal({
                             </div>
                         </div>
 
-                        {/* Static Attachment Display */}
+                        {/* Attachments */}
                         <div className="mt-4">
                             <p className="text-[12px] text-[#010e30] dark:text-gray-400 mb-2">Attachment</p>
-                            <div className="flex items-center justify-between bg-white border border-[#EAECF0] rounded-lg p-3 dark:bg-[#2C2C2C] dark:border-[#555]">
-                                <div className="flex items-center gap-3">
-                                    <div className="w-8 h-8 rounded bg-red-50 flex items-center justify-center dark:bg-red-900/20">
-                                        <FileText size={16} className="text-red-500" />
-                                    </div>
-                                    <div>
-                                        <p className="text-[13px] font-medium text-[#101828] dark:text-white">refund-request.pdf</p>
-                                        <p className="text-[11px] text-gray-500 dark:text-gray-400">156 KB</p>
-                                    </div>
+                            {ticket.attachments?.length ? (
+                                <div className="space-y-2">
+                                    {ticket.attachments.map((attachment) => (
+                                        <div
+                                            key={attachment.fileUrl}
+                                            className="flex items-center justify-between bg-white border border-[#EAECF0] rounded-lg p-3 dark:bg-[#2C2C2C] dark:border-[#555]"
+                                        >
+                                            <div className="flex items-center gap-3 min-w-0">
+                                                <div className="w-8 h-8 shrink-0 rounded bg-red-50 flex items-center justify-center dark:bg-red-900/20">
+                                                    <FileText size={16} className="text-red-500" />
+                                                </div>
+                                                <div className="min-w-0">
+                                                    <p className="truncate text-[13px] font-medium text-[#101828] dark:text-white">
+                                                        {attachment.fileName}
+                                                    </p>
+                                                    <p className="text-[11px] text-gray-500 dark:text-gray-400">
+                                                        {attachment.mimeType}
+                                                    </p>
+                                                </div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => void handleDownloadAttachment(attachment)}
+                                                aria-label={`Download ${attachment.fileName}`}
+                                                className="text-[#576CBC] hover:bg-blue-50 p-2 rounded-md transition-colors dark:text-[#A8B7E8] dark:hover:bg-[#3A4570]"
+                                            >
+                                                <Download size={16} />
+                                            </button>
+                                        </div>
+                                    ))}
                                 </div>
-                                <button className="text-[#576CBC] hover:bg-blue-50 p-2 rounded-md transition-colors dark:text-[#A8B7E8] dark:hover:bg-[#3A4570]">
-                                    <Download size={16} />
-                                </button>
-                            </div>
+                            ) : (
+                                <p className="text-[12px] text-gray-500 dark:text-gray-400">No attachments</p>
+                            )}
                         </div>
                     </div>
 

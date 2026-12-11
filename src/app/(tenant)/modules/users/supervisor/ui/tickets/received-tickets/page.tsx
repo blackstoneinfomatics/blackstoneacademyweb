@@ -32,11 +32,22 @@ interface ReceivedTicketItem {
   resolvedOn: string;
   assignedTo?: string;
   description?: string;
+  attachments: TicketAttachment[];
+  acknowledgedByName?: string | null;
+  acknowledgedByRole?: string | null;
+  acknowledgementMessage?: string | null;
   roleFlow: TicketRoleFlow[];
+}
+
+interface TicketAttachment {
+  fileName: string;
+  fileUrl: string;
+  mimeType: string;
 }
 
 interface TicketRoleFlow {
   action: string;
+  fromUserName?: string | null;
   fromRole?: string;
   toRole?: string;
   createdAt?: string;
@@ -55,9 +66,14 @@ interface ApiTicket {
   priority: string;
   status: string;
   createdAt: string;
+  acknowledgedAt?: string | null;
+  acknowledgedByName?: string | null;
+  acknowledgedByRole?: string | null;
+  acknowledgementMessage?: string | null;
   resolvedAt?: string | null;
   assignedToName?: (string | null)[];
   description?: string;
+  attachments?: TicketAttachment[] | null;
 }
 
 interface TicketsResponse {
@@ -87,6 +103,15 @@ const INITIAL_FILTERS: FilterState = {
   fromDate: "",
   toDate: "",
 };
+
+const formatTicketDate = (date?: string | null) =>
+  date
+    ? new Date(date).toLocaleDateString("en-US", {
+        year: "numeric",
+        month: "short",
+        day: "2-digit",
+      })
+    : "—";
 
 const priorityBadgeClass = (priority: string) => {
   switch (priority?.toLowerCase()) {
@@ -200,35 +225,37 @@ export default function ReceivedTicketsContent({
           );
         }
 
-        const formattedTickets = result.data.tickets.map((ticket) => ({
-          apiTicketId: ticket._id,
-          ticketId: ticket.ticketNumber,
-          tenantName: ticket.tenantName || ticket.assignedByName || "—",
-          subject: ticket.subject,
-          role: ticket.fromRole || ticket.createdByRole || "—",
-          roleFlow: ticket.history ?? [],
-          category: ticket.category.replace(/_/g, " "),
-          priority: ticket.priority,
-          status: ticket.status,
-          createdOn: ticket.createdAt
-            ? new Date(ticket.createdAt).toLocaleDateString("en-US", {
-                year: "numeric",
-                month: "short",
-                day: "2-digit",
-              })
-            : "—",
-          resolvedOn: ticket.resolvedAt
-            ? new Date(ticket.resolvedAt).toLocaleDateString("en-US", {
-                year: "numeric",
-                month: "short",
-                day: "2-digit",
-              })
-            : "—",
-          assignedTo: ticket.assignedToName?.find((name): name is string =>
-            Boolean(name),
-          ),
-          description: ticket.description,
-        }));
+        const formattedTickets = result.data.tickets.map((ticket) => {
+          const history = ticket.history ?? [];
+          const createdEvent =
+            history.find((event) => event.action === "CREATED") ?? history[0];
+
+          return {
+            apiTicketId: ticket._id,
+            ticketId: ticket.ticketNumber,
+            tenantName:
+              createdEvent?.fromUserName ||
+              ticket.tenantName ||
+              ticket.assignedByName ||
+              "—",
+            subject: ticket.subject,
+            role: createdEvent?.fromRole || ticket.fromRole || ticket.createdByRole || "—",
+            roleFlow: history,
+            category: ticket.category.replace(/_/g, " "),
+            priority: ticket.priority,
+            status: ticket.status,
+            createdOn: formatTicketDate(createdEvent?.createdAt || ticket.createdAt),
+            resolvedOn: formatTicketDate(ticket.acknowledgedAt || ticket.resolvedAt),
+            assignedTo: ticket.assignedToName?.find((name): name is string =>
+              Boolean(name),
+            ),
+            description: ticket.description,
+            attachments: ticket.attachments ?? [],
+            acknowledgedByName: ticket.acknowledgedByName,
+            acknowledgedByRole: ticket.acknowledgedByRole,
+            acknowledgementMessage: ticket.acknowledgementMessage,
+          };
+        });
 
         setTickets(formattedTickets);
       } catch (error) {
@@ -418,7 +445,7 @@ export default function ReceivedTicketsContent({
                 setCurrentPage(1);
               }}
               placeholder="Search by keyword"
-              className="ml-2 w-full bg-transparent text-sm text-[#444] outline-none placeholder:text-[#A5AAB4] dark:text-[#E2E2E2] dark:placeholder:text-[#8A8A8A]"
+              className="ml-2 w-full bg-transparent text-xs text-[#444] outline-none placeholder:text-[#A5AAB4] dark:text-[#E2E2E2] dark:placeholder:text-[#8A8A8A]"
             />
           </div>
           <div className="border-b border-[#E6EAF2] dark:border-[#3F3F3F] md:border-b-0 md:border-r">
@@ -427,7 +454,7 @@ export default function ReceivedTicketsContent({
                 setDraftFilters({ ...appliedFilters });
                 setShowFilterPanel(true);
               }}
-              className="flex h-12 w-full items-center justify-between px-4 text-sm text-[#80848E] transition hover:bg-gray-50 dark:text-[#B5B5B5] dark:hover:bg-[#2F2F2F]"
+              className="flex h-12 w-full items-center justify-between px-4 text-xs text-[#80848E] transition hover:bg-gray-50 dark:text-[#B5B5B5] dark:hover:bg-[#2F2F2F]"
             >
               <div className="flex items-center gap-2">
                 <SlidersHorizontal size={16} />
@@ -441,7 +468,7 @@ export default function ReceivedTicketsContent({
               <ChevronDown size={16} />
             </button>
           </div>
-          <div className="flex h-12 items-center px-4 text-sm text-[#80848E] dark:text-[#B5B5B5]">
+          <div className="flex h-12 items-center px-4 text-xs text-[#80848E] dark:text-[#B5B5B5]">
             Showing {showingStart}-{showingEnd} of {filteredItems.length}
           </div>
         </div>
@@ -449,7 +476,7 @@ export default function ReceivedTicketsContent({
         <div className="overflow-x-auto scrollbar-thin">
           <div className="max-h-[520px] overflow-y-auto scrollbar-none">
             <table className="min-w-full text-xs border-collapse table-fixed">
-              <thead className="text-[14px] bg-[#4C6993] text-white dark:bg-[#44699d] sticky top-0 z-10">
+              <thead className="text-[12px] bg-[#4C6993] text-white dark:bg-[#44699d] sticky top-0 z-8">
                 <tr>
                   {[
                     "Tickets ID",
@@ -497,7 +524,7 @@ export default function ReceivedTicketsContent({
                     const rowId = `${item.ticketId}-${index}`;
                     return (
                       <React.Fragment key={rowId}>
-                        <tr className="text-[12px] text-[#24324B] dark:text-gray-200 odd:bg-[#f8f8f8] even:bg-[#ffffff] dark:odd:bg-[#2c2c2c] dark:even:bg-[#303030]">
+                        <tr className="text-[11px] text-[#24324B] dark:text-gray-200 odd:bg-[#f8f8f8] even:bg-[#ffffff] dark:odd:bg-[#2c2c2c] dark:even:bg-[#303030]">
                           <td className="py-4 px-2 font-medium">
                             {item.ticketId}
                           </td>
@@ -514,7 +541,7 @@ export default function ReceivedTicketsContent({
                                   openRoleFlow === rowId ? null : rowId,
                                 )
                               }
-                              className={`inline-flex w-[120px] items-center justify-center gap-1 text-center text-[11px] py-[4px] rounded-md font-medium tracking-wide transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#576CBC] ${roleBadgeClass(item.role)}`}
+                              className={`inline-flex w-[100px] items-center justify-center gap-1 text-center text-[11px] py-[4px] rounded-md font-medium tracking-wide transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#576CBC] ${roleBadgeClass(item.role)}`}
                             >
                               {item.role}
                               <ChevronDown

@@ -29,7 +29,7 @@ export default function RaiseTicketModal({
         description: "",
     });
 
-    const [file, setFile] = useState<{ name: string; size: string } | null>(null);
+    const [file, setFile] = useState<File | null>(null);
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     const handleChange = (
@@ -43,11 +43,7 @@ export default function RaiseTicketModal({
 
     const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         if (e.target.files && e.target.files[0]) {
-            const selectedFile = e.target.files[0];
-            setFile({
-                name: selectedFile.name,
-                size: `${(selectedFile.size / 1024).toFixed(0)} KB`,
-            });
+            setFile(e.target.files[0]);
         }
     };
 
@@ -62,10 +58,6 @@ export default function RaiseTicketModal({
             toast.error("Please complete all required ticket fields.");
             return;
         }
-        if (file) {
-            toast.error("Attachments are not supported by the ticket API yet.");
-            return;
-        }
 
         const token = localStorage.getItem(tokenStorageKey);
         if (!token) {
@@ -75,21 +67,23 @@ export default function RaiseTicketModal({
 
         setIsSubmitting(true);
         try {
+            const requestData = new FormData();
+            requestData.append("subject", formData.subject.trim());
+            requestData.append("category", formData.category);
+            requestData.append("priority", formData.priority);
+            requestData.append("description", formData.description.trim());
+            if (file) {
+                requestData.append("attachments", file, file.name);
+            }
+
             const response = await fetch(
                 `${AppApiEndpoints.API_END_POINT.replace(/\/$/, "")}${AppApiEndpoints.TICKET.GET_TICKETS}`,
                 {
                     method: "POST",
                     headers: {
-                        "Content-Type": "application/json",
                         Authorization: `Bearer ${token}`,
                     },
-                    body: JSON.stringify({
-                        subject: formData.subject.trim(),
-                        category: formData.category,
-                        priority: formData.priority,
-                        description: formData.description.trim(),
-                        attachments: [],
-                    }),
+                    body: requestData,
                 },
             );
 
@@ -240,7 +234,7 @@ export default function RaiseTicketModal({
                                             {file.name}
                                         </span>
                                         <span className="text-[11px] text-[#6478C7] dark:text-[#A8B7E8] underline mt-1">
-                                            {file.size}
+                                            {`${(file.size / 1024).toFixed(0)} KB`}
                                         </span>
                                     </div>
 
