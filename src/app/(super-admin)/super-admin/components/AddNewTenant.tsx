@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   X,
   ChevronLeft,
@@ -368,6 +368,7 @@ export default function AddNewTenant({ onClose, onSuccess }: Props) {
   const [failedMessage, setFailedMessage] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const isSubmittingRef = useRef(false);
   const [availablePlans, setAvailablePlans] = useState<AvailablePlan[]>([]);
   const [isPlansLoading, setIsPlansLoading] = useState(false);
 
@@ -522,14 +523,13 @@ export default function AddNewTenant({ onClose, onSuccess }: Props) {
   };
 
   const handleSubmit = async () => {
-    if (isSubmitting) return;
+    if (isSubmittingRef.current) return;
 
+    isSubmittingRef.current = true;
     setIsSubmitting(true);
 
     try {
-      // The backend route only allows multipart/form-data and reads the
-      // uploaded filename off each file part's `.hapi.filename`, so files
-      // must be sent as real File parts, not plain strings.
+      // Send real File parts so the server receives the uploaded filenames.
       const fd = new FormData();
 
       fd.append("tenantName", formData.companyName);
@@ -597,18 +597,34 @@ export default function AddNewTenant({ onClose, onSuccess }: Props) {
 
       setSuccessMessage(AppSuccessToastMessages.SUPER_ADMIN_TENANT_FAMILY);
       setSuccess(true);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error("Create tenant error:", err);
 
+      const isTimeout =
+        axios.isAxiosError(err) && err.code === "ECONNABORTED";
+      const errorData = axios.isAxiosError<{
+        message?: unknown;
+        error?: unknown;
+      }>(err)
+        ? err.response?.data
+        : undefined;
+      const backendMessage =
+        typeof errorData?.message === "string"
+          ? errorData.message
+          : typeof errorData?.error === "string"
+            ? errorData.error
+            : undefined;
+
       setFailedMessage(
-        err.code === "ECONNABORTED"
+        isTimeout
           ? "The server took too long to respond. Please try again."
-          : err.response?.data?.message ||
+          : backendMessage ||
               AppFailureToastMessages.SUPER_ADMIN_TENANT_CREATE,
       );
 
       setFailed(true);
     } finally {
+      isSubmittingRef.current = false;
       setIsSubmitting(false);
     }
   };
