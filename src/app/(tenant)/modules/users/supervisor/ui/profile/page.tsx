@@ -2,7 +2,6 @@
 
 import React, { useState } from "react";
 
-import ProfileHeader from "./components/ProfileHeader";
 import ProfileCompletion from "./components/ProfileCompletion";
 import ProfileSummary from "./components/ProfileSummary";
 import ProfileTabs, { ProfileTab } from "./components/ProfileTabs";
@@ -14,6 +13,7 @@ import SalaryPayments from "./components/tabs/SalaryPayments";
 import Attendance from "./components/tabs/Attendance";
 import LeaveManagement from "./components/tabs/LeaveManagement";
 import BaseLayout3 from "../../components/BaseLayout3";
+import SupervisorHeader from "../../components/supervisorHeader";
 
 const Page = () => {
   const [activeTab, setActiveTab] =
@@ -46,10 +46,9 @@ const Page = () => {
 
   return (
     <BaseLayout3>
+    <SupervisorHeader currentSection="Profile" />
     
     <div className="min-h-screen space-y-4 bg-[#e3e5f2] p-3 dark:bg-[#20232c]">
-
-      <ProfileHeader />
 
       <ProfileCompletion percentage={85} />
 
