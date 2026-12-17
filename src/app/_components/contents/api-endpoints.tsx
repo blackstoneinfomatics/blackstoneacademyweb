@@ -95,6 +95,10 @@ export const AppApiEndpoints = {
     UPDATE: "/leavesummary",
   },
 
+  SUPERVISOR_ATTENDANCE: {
+    GET_MY_HISTORY: "/tenant/supervisor-attendance/role",
+  },
+
   DASHBOARD: {
     GET_UPCOMING_CLASSES: "/dashboard/ac/upcomingclass",
     GET_TEACHERS_ATTENDANCE: "dashboard/ac/teachersattendance",

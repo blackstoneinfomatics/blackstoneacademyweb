@@ -28,7 +28,11 @@ const Page = () => {
         return <Documents />;
 
       case "Employment Details":
-        return <EmploymentDetails />;
+        return (
+          <EmploymentDetails
+            onViewSalaryHistory={() => setActiveTab("Salary & Payments")}
+          />
+        );
 
       case "Salary & Payments":
         return <SalaryPayments />;
