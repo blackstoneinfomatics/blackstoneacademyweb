@@ -54,7 +54,7 @@ const NextMeetingSchedule = () => {
           return;
         }
 
-        const res = await axios.get(`${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.ADMIN_MEETING.GET_LIST}`, {
+        const res = await axios.get(`${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.MEETING.GET_SUPERVISOR_MEETING}`, {
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
@@ -62,21 +62,83 @@ const NextMeetingSchedule = () => {
         });
 
         // Transform the response
-        const apiMeetings = res.data.data?.meetings || [];
-        const meetings: AdminMeeting[] = apiMeetings.map((group: any) => {
-          const firstRecord = group.records[0];
+        const apiMeetings =
+          res.data.meetings || res.data.data?.meetings || [];
+        const meetingsById = new Map<string, any[]>();
+        apiMeetings.forEach((meeting: any) => {
+          const records = Array.isArray(meeting.records)
+            ? meeting.records
+            : [meeting];
+          records.forEach((record: any) => {
+            if (!record) return;
+            const meetingId =
+              meeting.meetingId || record.meetingId || record._id;
+            const groupedRecords = meetingsById.get(meetingId) || [];
+            groupedRecords.push(record);
+            meetingsById.set(meetingId, groupedRecords);
+          });
+        });
+
+        const meetings: AdminMeeting[] = Array.from(
+          meetingsById.entries()
+        ).map(([meetingId, records]) => {
+          const firstRecord = records[0];
+          const attendees = records.flatMap((record: any) => [
+            ...(Array.isArray(record.teacher)
+              ? record.teacher
+              : record.teacher
+                ? [record.teacher]
+                : []),
+            ...(Array.isArray(record.participants)
+              ? record.participants
+              : record.participants
+                ? [record.participants]
+                : []),
+          ]);
+          const teachers = Array.from(
+            new Map(
+              attendees.map((attendee: any) => {
+                const id =
+                  attendee.teacherId ||
+                  attendee.participantId ||
+                  attendee._id ||
+                  `${attendee.teacherName || attendee.participantName}-${attendee.teacherEmail || attendee.participantEmail}`;
+                return [
+                  id,
+                  {
+                    teacherId: attendee.teacherId || attendee.participantId || id,
+                    teacherName:
+                      attendee.teacherName ||
+                      attendee.participantName ||
+                      attendee.name ||
+                      "Participant",
+                    teacherEmail:
+                      attendee.teacherEmail ||
+                      attendee.participantEmail ||
+                      attendee.email ||
+                      "",
+                    _id: attendee._id || id,
+                  },
+                ];
+              })
+            ).values()
+          );
+
           return {
-            _id: firstRecord._id,
-            meetingId: group.meetingId,
-            meetingName: firstRecord.meetingName,
-            meetingStatus: firstRecord.meetingStatus,
-            selectedDate: firstRecord.selectedDate,
-            startTime: firstRecord.startTime,
-            endTime: firstRecord.endTime,
-            description: firstRecord.description,
-            createdDate: firstRecord.createdDate,
-            createdBy: firstRecord.createdBy,
-            teachers: group.records.map((rec: any) => rec.teacher[0]),
+            _id: firstRecord._id || firstRecord.meetingId,
+            meetingId,
+            meetingName: firstRecord.meetingName || "Meeting",
+            meetingStatus: firstRecord.meetingStatus || "Scheduled",
+            selectedDate: firstRecord.selectedDate || "",
+            startTime: firstRecord.startTime || "",
+            endTime: firstRecord.endTime || "",
+            description: firstRecord.description || "",
+            createdDate: firstRecord.createdDate || "",
+            createdBy:
+              firstRecord.createdBy ||
+              firstRecord.organizer?.organizerName ||
+              "Admin",
+            teachers,
             status: firstRecord.status,
             updatedDate: firstRecord.updatedDate,
             updatedBy: firstRecord.updatedBy,

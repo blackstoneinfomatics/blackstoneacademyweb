@@ -161,6 +161,7 @@ export const AppApiEndpoints = {
 
   AVAILABLE_TIME_SLOT: {
     GET: "/teacher/availabletime",
+    BOOK: "/teacher/availabletime/book",
   },
 
   PAYMENT: {

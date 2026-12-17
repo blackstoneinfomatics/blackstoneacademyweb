@@ -87,64 +87,75 @@ export default function Page() {
   const [endTime, setEndTime] = useState<string | null>(null);
   const [classData, setClassData] = useState<Meeting | null>(null);
   const [roomName, setRoomName] = useState("");
+  const [isLoadingMeeting, setIsLoadingMeeting] = useState(true);
+  const [meetingLoadError, setMeetingLoadError] = useState<string | null>(null);
   const [attendance, setAttendance] = useState<Attendance[]>([]);
   const attendanceRef = useRef(attendance);
   const seacrh = useSearchParams();
   const meetingId = seacrh.get("id");
-  console.log("📌 MEETING ID:", meetingId);
-if (!meetingId) {
-  console.error("Meeting ID missing");
-  return;
-}
   const [meetingUpdate, setMeetingUpdate] = useState(false);
   const [meetingMinutes, setMeetingMinutes] = useState<string>("");
+  const [jitsiUserInfo, setJitsiUserInfo] = useState({
+    displayName: "Supervisor",
+    email: "",
+  });
 
-
-  
   useEffect(() => {
-    console.log("📡 FETCHING CLASS DATA...");
+    const supervisorName = localStorage.getItem("SupervisorPortalName");
+    const supervisorId = localStorage.getItem("SupervisorPortalId");
+    const supervisorEmail = localStorage.getItem("SupervisorPortalEmail");
 
+    setJitsiUserInfo({
+      displayName: supervisorId
+        ? `${supervisorName || "Supervisor"} | ID : ${supervisorId}`
+        : supervisorName || "Supervisor",
+      email: supervisorEmail || "",
+    });
+  }, []);
+
+  useEffect(() => {
+    if (!meetingId) {
+      setMeetingLoadError("Meeting ID is missing.");
+      setIsLoadingMeeting(false);
+      return;
+    }
+
+    let cancelled = false;
     const fetchClassData = async () => {
+      setIsLoadingMeeting(true);
+      setMeetingLoadError(null);
       try {
         const token = localStorage.getItem("SupervisorAuthToken");
-        console.log("🔑 TOKEN EXISTS:", !!token);
-
         if (!token) {
-          console.error("❌ NO TOKEN FOUND");
+          if (!cancelled) {
+            setMeetingLoadError("Please sign in again to join this meeting.");
+          }
           return;
         }
 
-        console.log("🌐 CALLING API FOR MEETING ID:", meetingId);
-
         const response = await axios.get(
-          `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.TEACHERMEETING.GET_MEETING}?meetingId=${meetingId}`,
+          `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.TEACHERMEETING.GET_MEETING}`,
           {
+            params: { meetingId },
             headers: {
               Authorization: `Bearer ${token}`,
             },
           },
         );
 
-        console.log("✅ API RESPONSE:", response.data);
-
-        const meeting = response?.data?.meetings?.[0]?.data;
-
-if (!meeting) {
-  console.error("Meeting data not found");
-  return;
-}
-
+        const meetingResult = response?.data?.meetings?.[0];
+        const meeting = meetingResult?.data ?? meetingResult;
         if (!meeting) {
-          console.log("⚠️ NO MEETING FOUND IN RESPONSE");
+          if (!cancelled) {
+            setMeetingLoadError("Meeting details could not be found.");
+          }
           return;
         }
 
-        console.log("📋 MEETING DATA:", meeting);
+        if (cancelled) return;
         setClassData(meeting);
-        setRoomName(meeting.meetingId);
-        console.log("🎯 ROOM NAME SET TO:", meeting.meetingId);
+        setRoomName(meeting.meetingId || meetingId);
 
-        // ✅ Initialize attendance
         const initialAttendance = (meeting.participants || []).map((p: any) => ({
           id: null,
           studentId: (p.studentId || p.participantId || p._id || "")
@@ -159,14 +170,21 @@ if (!meeting) {
           leaveTime: "",
         }));
 
-        console.log("👥 INITIAL ATTENDANCE LIST:", initialAttendance);
         setAttendance(initialAttendance);
       } catch (err) {
-        console.error("❌ ERROR LOADING MEETING:", err);
+        console.error("Failed to load meeting details:", err);
+        if (!cancelled) {
+          setMeetingLoadError("Unable to load meeting details. Please try again.");
+        }
+      } finally {
+        if (!cancelled) setIsLoadingMeeting(false);
       }
     };
 
     fetchClassData();
+    return () => {
+      cancelled = true;
+    };
   }, [meetingId]);
 
   useEffect(() => {
@@ -374,16 +392,22 @@ if (isNaN(start.getTime()) || isNaN(end.getTime())) {
 
                 {/* Jitsi Video Box */}
                 <div className="flex-1 min-w-0 w-full h-[50vh] md:h-[60vh] rounded-md overflow-hidden shadow-inner border border-gray-300">
-                  {roomName?.trim() && (
-  <JitsiMeeting
+                  {isLoadingMeeting ? (
+                    <div className="flex h-full items-center justify-center text-sm text-gray-500 dark:text-gray-300">
+                      Loading meeting...
+                    </div>
+                  ) : meetingLoadError ? (
+                    <div
+                      role="alert"
+                      className="flex h-full items-center justify-center p-4 text-center text-sm text-red-600"
+                    >
+                      {meetingLoadError}
+                    </div>
+                  ) : roomName.trim() ? (
+                    <JitsiMeeting
                       roomName={roomName}
                       domain="meet.blackstoneinfomaticstech.com"
-                      userInfo={{
-                        displayName: `${localStorage.getItem("StudentName")} | ID : ${localStorage.getItem("StudentId")}`,
-                        email:
-                          localStorage.getItem("StudentEmail") ||
-                          "student@alfurqan.com",
-                      }}
+                      userInfo={jitsiUserInfo}
                       configOverwrite={{
                         startWithAudioMuted: false,
                         startWithVideoMuted: false,
@@ -534,6 +558,10 @@ if (isNaN(start.getTime()) || isNaN(end.getTime())) {
                         iframeRef.style.width = "100%";
                       }}
                     />
+                  ) : (
+                    <div className="flex h-full items-center justify-center text-sm text-gray-500 dark:text-gray-300">
+                      Meeting room is not available.
+                    </div>
                   )}
                 </div>
               </div>
