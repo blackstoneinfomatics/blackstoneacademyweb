@@ -15,6 +15,7 @@ import { AppApiEndpoints } from "@/app/_components/contents/api-endpoints";
 
 type AttendanceRecord = {
   id: string;
+  attendanceId?: string;
   date: string;
   checkIn: string;
   checkOut: string;
@@ -34,6 +35,7 @@ type AttendanceSession = {
 
 type AttendanceHistoryItem = {
   _id?: string;
+  id?: string;
   createdAt?: string;
   attendanceDate?: string;
   checkInTime?: string | null;
@@ -42,10 +44,43 @@ type AttendanceHistoryItem = {
   sessions?: AttendanceSession[];
 };
 
+type AttendanceDetail = {
+  supervisorName?: string | null;
+  supervisorRole?: string | null;
+  createdAt?: string;
+  attendanceStatus?: string | null;
+  checkInTime?: string | null;
+  checkOutTime?: string | null;
+  workingHours?: string | number | null;
+  preferedWorkingHours?: string | number | null;
+  preferedShiftFrom?: string | null;
+  preferedShiftTo?: string | null;
+};
+
 type AttendanceHistoryResponse = {
   success: boolean;
   message?: string;
   data: AttendanceHistoryItem[];
+};
+
+type MonthlyAttendanceSummary = {
+  month: string;
+  totalWorkingDays: number;
+  presentCount: number;
+  absentCount: number;
+  attendancePercentage: number;
+};
+
+type MonthlyAttendanceSummaryResponse = {
+  success: boolean;
+  message?: string;
+  data: MonthlyAttendanceSummary;
+};
+
+type AttendanceDetailResponse = {
+  success: boolean;
+  message?: string;
+  data: AttendanceDetail;
 };
 
 const pageSize = 10;
@@ -130,6 +165,35 @@ function formatDuration(minutes: number) {
   return `${String(Math.floor(minutes / 60)).padStart(2, "0")}h ${String(minutes % 60).padStart(2, "0")}m`;
 }
 
+function formatHoursValue(value?: string | number | null) {
+  if (value === undefined || value === null || value === "") return "—";
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? `${value} Hours` : "—";
+  }
+  const timeOnly = value.trim().match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (timeOnly) return formatDuration(Number(timeOnly[1]) * 60 + Number(timeOnly[2]));
+  return value;
+}
+
+function getMinutesFromHoursValue(value?: string | number | null) {
+  if (typeof value === "number") {
+    return Number.isFinite(value) ? Math.round(value * 60) : null;
+  }
+  if (!value) return null;
+
+  const clockValue = value.match(/^(\d{1,2}):(\d{2})(?::\d{2})?$/);
+  if (clockValue) return Number(clockValue[1]) * 60 + Number(clockValue[2]);
+
+  const numericHours = value.trim().match(/^\d+(?:\.\d+)?$/);
+  if (numericHours) return Math.round(Number(numericHours[0]) * 60);
+
+  const duration = value.match(
+    /^\s*(?:(\d+(?:\.\d+)?)\s*(?:h|hours?)\s*)?(?:(\d+)\s*(?:m|minutes?)\s*)?$/i,
+  );
+  if (!duration || (!duration[1] && !duration[2])) return null;
+  return Math.round(Number(duration[1] || 0) * 60 + Number(duration[2] || 0));
+}
+
 function formatAttendanceStatus(value?: string | null) {
   if (!value?.trim()) return "Unknown";
   return value
@@ -172,10 +236,12 @@ function mapAttendanceRecord(
   const checkIn = formatAttendanceTime(checkInValue);
   const checkOut = formatAttendanceTime(checkOutValue);
   const dateValue = record.attendanceDate || record.createdAt;
-  const id = record._id || `${dateValue || "attendance"}-${index}`;
+  const attendanceId = record._id || record.id;
+  const id = attendanceId || `${dateValue || "attendance"}-${index}`;
 
   return {
     id,
+    attendanceId,
     date: formatAttendanceDate(dateValue),
     detailDate: formatDetailDate(dateValue),
     day: formatAttendanceDay(dateValue),
@@ -192,11 +258,20 @@ const Attendance = () => {
   const [currentPage, setCurrentPage] = useState(1);
   const [openActionId, setOpenActionId] = useState<string | null>(null);
   const [selectedRecord, setSelectedRecord] = useState<AttendanceRecord | null>(null);
+  const [selectedDetail, setSelectedDetail] = useState<AttendanceDetail | null>(null);
   const [history, setHistory] = useState<AttendanceHistoryItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
+  const [monthlySummary, setMonthlySummary] =
+    useState<MonthlyAttendanceSummary | null>(null);
+  const [summaryLoading, setSummaryLoading] = useState(true);
+  const [summaryError, setSummaryError] = useState("");
+  const [summaryReloadKey, setSummaryReloadKey] = useState(0);
+  const [detailLoading, setDetailLoading] = useState(false);
+  const [detailError, setDetailError] = useState("");
   const [supervisorName, setSupervisorName] = useState("Supervisor");
+  const detailRequestRef = useRef<AbortController | null>(null);
   const actionMenuRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -256,39 +331,90 @@ const Attendance = () => {
     return () => controller.abort();
   }, [reloadKey]);
 
+  useEffect(() => {
+    const controller = new AbortController();
+
+    const loadMonthlySummary = async () => {
+      setSummaryLoading(true);
+      setSummaryError("");
+
+      try {
+        const token = window.localStorage.getItem("SupervisorAuthToken");
+        if (!token) {
+          throw new Error("Your session has expired. Please sign in again.");
+        }
+
+        const baseUrl = AppApiEndpoints.API_END_POINT.replace(/\/$/, "");
+        const response = await fetch(
+          `${baseUrl}${AppApiEndpoints.SUPERVISOR_ATTENDANCE.GET_MONTHLY_SUMMARY}`,
+          {
+            headers: {
+              Accept: "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            signal: controller.signal,
+          },
+        );
+        const result =
+          (await response.json()) as Partial<MonthlyAttendanceSummaryResponse>;
+
+        if (!response.ok || result.success !== true || !result.data) {
+          throw new Error(
+            result.message || "Unable to load monthly attendance summary.",
+          );
+        }
+
+        setMonthlySummary(result.data);
+      } catch (requestError) {
+        if (requestError instanceof Error && requestError.name === "AbortError") {
+          return;
+        }
+        setSummaryError(
+          requestError instanceof Error
+            ? requestError.message
+            : "Unable to load monthly attendance summary.",
+        );
+      } finally {
+        if (!controller.signal.aborted) {
+          setSummaryLoading(false);
+        }
+      }
+    };
+
+    void loadMonthlySummary();
+    return () => controller.abort();
+  }, [summaryReloadKey]);
+
   const attendanceRecords = useMemo<AttendanceRecord[]>(
     () => history.map(mapAttendanceRecord),
     [history],
   );
 
-  const summaryCards = useMemo(() => {
-    const presentDays = attendanceRecords.filter((record) => {
-      const status = record.status.toLowerCase();
-      return (
-        status.includes("present") ||
-        status.includes("late") ||
-        status.includes("checked out") ||
-        (record.checkIn !== "—" && !status.includes("absent"))
-      );
-    }).length;
-    const absentDays = attendanceRecords.filter((record) =>
-      record.status.toLowerCase().includes("absent"),
-    ).length;
-    const workingDays = attendanceRecords.filter((record) => {
-      const status = record.status.toLowerCase();
-      return !status.includes("off") && !status.includes("holiday");
-    }).length;
-    const attendancePercentage = workingDays
-      ? Math.round((presentDays / workingDays) * 100)
-      : 0;
-
-    return [
-      { label: "Working Days", value: String(workingDays), color: "text-[#d97706]" },
-      { label: "Present Days", value: String(presentDays), color: "text-[#218838]" },
-      { label: "Absent Days", value: String(absentDays), color: "text-[#ef2929]" },
-      { label: "Attendance %", value: `${attendancePercentage} %`, color: "text-[#173bba]" },
-    ];
-  }, [attendanceRecords]);
+  const summaryCards = [
+    {
+      label: "Working Days",
+      value: monthlySummary?.totalWorkingDays,
+      color: "text-[#d97706]",
+    },
+    {
+      label: "Present Days",
+      value: monthlySummary?.presentCount,
+      color: "text-[#218838]",
+    },
+    {
+      label: "Absent Days",
+      value: monthlySummary?.absentCount,
+      color: "text-[#ef2929]",
+    },
+    {
+      label: "Attendance %",
+      value:
+        monthlySummary === null
+          ? undefined
+          : `${Math.round(monthlySummary.attendancePercentage)} %`,
+      color: "text-[#173bba]",
+    },
+  ];
 
   const availableStatuses = useMemo(
     () => Array.from(new Set(attendanceRecords.map((record) => record.status))),
@@ -357,18 +483,112 @@ const Attendance = () => {
     };
 
     document.addEventListener("keydown", closeOnEscape);
-    return () => document.removeEventListener("keydown", closeOnEscape);
+    return () => {
+      document.removeEventListener("keydown", closeOnEscape);
+      detailRequestRef.current?.abort();
+    };
   }, [selectedRecord]);
 
   const setPage = (page: number) => {
     setCurrentPage(Math.min(Math.max(1, page), totalPages));
   };
 
+  const handleViewDetails = async (record: AttendanceRecord) => {
+    detailRequestRef.current?.abort();
+    setSelectedRecord(record);
+    setSelectedDetail(null);
+    setDetailError("");
+
+    if (!record.attendanceId) {
+      setDetailLoading(false);
+      setDetailError(
+        "Attendance record ID is missing. Include the attendance _id in the history response.",
+      );
+      return;
+    }
+
+    const controller = new AbortController();
+    detailRequestRef.current = controller;
+    setDetailLoading(true);
+
+    try {
+      const token = window.localStorage.getItem("SupervisorAuthToken");
+      if (!token) {
+        throw new Error("Your session has expired. Please sign in again.");
+      }
+
+      const baseUrl = AppApiEndpoints.API_END_POINT.replace(/\/$/, "");
+      const response = await fetch(
+        `${baseUrl}${AppApiEndpoints.SUPERVISOR_ATTENDANCE.GET_BY_ID(record.attendanceId)}`,
+        {
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          signal: controller.signal,
+        },
+      );
+      const result = (await response.json()) as Partial<AttendanceDetailResponse>;
+      if (!response.ok || result.success !== true || !result.data) {
+        throw new Error(result.message || "Unable to load attendance details.");
+      }
+
+      setSelectedDetail(result.data);
+    } catch (requestError) {
+      if (requestError instanceof Error && requestError.name === "AbortError") {
+        return;
+      }
+      setDetailError(
+        requestError instanceof Error
+          ? requestError.message
+          : "Unable to load attendance details.",
+      );
+    } finally {
+      if (!controller.signal.aborted) {
+        setDetailLoading(false);
+      }
+    }
+  };
+
+  const detailCheckIn = selectedDetail?.checkInTime
+    ? formatAttendanceTime(selectedDetail.checkInTime)
+    : selectedRecord?.checkIn ?? "—";
+  const detailCheckOut = selectedDetail?.checkOutTime
+    ? formatAttendanceTime(selectedDetail.checkOutTime)
+    : selectedRecord?.checkOut ?? "—";
+  const detailWorkingMinutes =
+    getMinutesFromHoursValue(selectedDetail?.workingHours) ??
+    selectedRecord?.workingMinutes ??
+    0;
+  const detailShiftFrom = selectedDetail?.preferedShiftFrom
+    ? formatAttendanceTime(selectedDetail.preferedShiftFrom)
+    : "";
+  const detailShiftTo = selectedDetail?.preferedShiftTo
+    ? formatAttendanceTime(selectedDetail.preferedShiftTo)
+    : "";
+  const shiftTiming =
+    detailShiftFrom || detailShiftTo
+      ? `${detailShiftFrom || "—"} – ${detailShiftTo || "—"}`
+      : `${detailCheckIn} – ${detailCheckOut}`;
+  const detailStatus = selectedDetail?.attendanceStatus
+    ? formatAttendanceStatus(selectedDetail.attendanceStatus)
+    : selectedRecord?.status ?? "Unknown";
+  const detailName = selectedDetail?.supervisorName?.trim() || supervisorName;
+  const detailRole = selectedDetail?.supervisorRole?.trim() || "Supervisor";
+  const detailDate = selectedDetail?.createdAt
+    ? formatDetailDate(selectedDetail.createdAt)
+    : selectedRecord?.detailDate ?? "—";
+  const detailDay = selectedDetail?.createdAt
+    ? formatAttendanceDay(selectedDetail.createdAt)
+    : selectedRecord?.day ?? "—";
+  const expectedHours = formatHoursValue(selectedDetail?.preferedWorkingHours);
+  const performanceTarget =
+    getMinutesFromHoursValue(selectedDetail?.preferedWorkingHours) ?? 8 * 60;
   const performancePercent = selectedRecord
-    ? Math.min(100, Math.round((selectedRecord.workingMinutes / (8 * 60)) * 100))
+    ? Math.min(100, Math.round((detailWorkingMinutes / performanceTarget) * 100))
     : 0;
   const supervisorInitials =
-    supervisorName
+    detailName
       .split(/\s+/)
       .filter(Boolean)
       .slice(0, 2)
@@ -390,15 +610,31 @@ const Attendance = () => {
                 {card.label}
               </p>
               <p className="text-[10px] text-[#667085] dark:text-gray-400">
-                Attendance history
+                This Month
               </p>
             </div>
             <p className={`mt-1 text-[19px] font-semibold leading-6 ${card.color}`}>
-              {card.value}
+              {summaryLoading ? "..." : card.value ?? "—"}
             </p>
           </section>
         ))}
       </div>
+
+      {summaryError && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white px-3 py-2 text-[11px] text-red-600 dark:bg-[#30343f] dark:text-red-400"
+        >
+          <span>{summaryError}</span>
+          <button
+            type="button"
+            onClick={() => setSummaryReloadKey((key) => key + 1)}
+            className="font-medium underline"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       <section className="rounded-lg bg-white p-2 dark:bg-[#30343f]">
         <div className="flex min-w-0 items-center rounded-md border border-[#e5e7eb] bg-white dark:border-[#4a4f5a] dark:bg-[#30343f]">
@@ -534,7 +770,7 @@ const Attendance = () => {
                             <button
                               type="button"
                               onClick={() => {
-                                setSelectedRecord(record);
+                                void handleViewDetails(record);
                                 setOpenActionId(null);
                               }}
                               className="w-full px-3 py-2 text-left text-[11px] text-[#17223e] hover:bg-[#f0f3f8] dark:text-gray-200 dark:hover:bg-[#3d424d]"
@@ -651,6 +887,16 @@ const Attendance = () => {
             </header>
 
             <div className="space-y-3 text-[11px]">
+              {detailLoading && (
+                <p className="text-[10px] text-[#667085] dark:text-gray-400">
+                  Loading attendance details...
+                </p>
+              )}
+              {detailError && (
+                <p role="alert" className="text-[10px] text-red-600 dark:text-red-400">
+                  {detailError}
+                </p>
+              )}
               <section className="rounded-lg border border-[#eaecf0] p-3 dark:border-[#4a4f5a]">
                 <h3 className="mb-2 font-semibold text-[#17223e] dark:text-gray-200">
                   Supervisor Information
@@ -661,16 +907,16 @@ const Attendance = () => {
                   </div>
                   <div className="min-w-0 flex-1">
                     <p className="text-[16px] font-semibold text-[#17223e] dark:text-white">
-                      {supervisorName}
+                      {detailName}
                     </p>
                     <p className="mt-1 text-[10px] text-[#667085] dark:text-gray-400">
-                      Supervisor attendance profile
+                      {detailRole}
                     </p>
                   </div>
                   <span
-                    className={`rounded-full px-2.5 py-1 text-[10px] font-medium ${getAttendanceStatusClass(selectedRecord.status)}`}
+                    className={`rounded-full px-2.5 py-1 text-[10px] font-medium ${getAttendanceStatusClass(detailStatus)}`}
                   >
-                    {selectedRecord.status}
+                    {detailStatus}
                   </span>
                 </div>
               </section>
@@ -685,13 +931,13 @@ const Attendance = () => {
                       Attendance Date
                     </dt>
                     <dd className="mt-1 font-medium text-[#17223e] dark:text-gray-200">
-                      {selectedRecord.detailDate}
+                      {detailDate}
                     </dd>
                   </div>
                   <div>
                     <dt className="text-[#667085] dark:text-gray-400">Day</dt>
                     <dd className="mt-1 font-medium text-[#17223e] dark:text-gray-200">
-                      {selectedRecord.day}
+                      {detailDay}
                     </dd>
                   </div>
                   <div>
@@ -699,7 +945,7 @@ const Attendance = () => {
                       Attendance Status
                     </dt>
                     <dd className="mt-1 font-medium text-[#17223e] dark:text-gray-200">
-                      {selectedRecord.status}
+                      {detailStatus}
                     </dd>
                   </div>
                   <div>
@@ -707,7 +953,7 @@ const Attendance = () => {
                       Shift Timing
                     </dt>
                     <dd className="mt-1 font-medium text-[#17223e] dark:text-gray-200">
-                      {selectedRecord.checkIn} – {selectedRecord.checkOut}
+                      {shiftTiming}
                     </dd>
                   </div>
                   <div>
@@ -715,7 +961,7 @@ const Attendance = () => {
                       Login Time
                     </dt>
                     <dd className="mt-1 font-medium text-[#17223e] dark:text-gray-200">
-                      {selectedRecord.checkIn}
+                      {detailCheckIn}
                     </dd>
                   </div>
                   <div>
@@ -723,7 +969,7 @@ const Attendance = () => {
                       Logout Time
                     </dt>
                     <dd className="mt-1 font-medium text-[#17223e] dark:text-gray-200">
-                      {selectedRecord.checkOut}
+                      {detailCheckOut}
                     </dd>
                   </div>
                 </dl>
@@ -740,7 +986,7 @@ const Attendance = () => {
                         Total Duration
                       </dt>
                       <dd className="mt-1 font-medium text-[#17223e] dark:text-gray-200">
-                        {formatDuration(selectedRecord.workingMinutes)}
+                        {formatDuration(detailWorkingMinutes)}
                       </dd>
                     </div>
                     <div>
@@ -748,7 +994,7 @@ const Attendance = () => {
                         Expected Hours
                       </dt>
                       <dd className="mt-1 font-medium text-[#17223e] dark:text-gray-200">
-                        08h 00m
+                        {expectedHours}
                       </dd>
                     </div>
                   </dl>
@@ -778,7 +1024,7 @@ const Attendance = () => {
                     />
                   </div>
                   <p className="mt-2 text-right text-[9px] text-[#667085] dark:text-gray-400">
-                    Target: 8 Hours
+                    Target: {expectedHours}
                   </p>
                 </section>
               </div>
