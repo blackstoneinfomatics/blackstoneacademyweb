@@ -52,11 +52,22 @@ interface Meeting {
     supervisorName: string;
     supervisorEmail: string;
     supervisorRole: string;
+    attendanceStatus?: string;
+    attendee?: string;
+  };
+  organizer?: {
+    organizerId?: string;
+    organizerName?: string;
+    organizerEmail?: string;
+    attendanceStatus?: string;
+    attendee?: string;
+    role?: string;
   };
   teachers: {
     teacherId: string;
     teacherName: string;
     teacherEmail: string;
+    attendanceStatus?: string;
     attendee?: string;
     role?: string;
   }[];
@@ -243,7 +254,10 @@ const Meetings = () => {
                       attendee.participantEmail ||
                       attendee.email ||
                       "",
-                    attendee: attendee.attendee,
+                    attendanceStatus:
+                      attendee.attendanceStatus || attendee.attendee,
+                    attendee:
+                      attendee.attendanceStatus || attendee.attendee,
                     role:
                       attendee.role ||
                       (["teacher", "supervisor", "admin", "academiccoach"].includes(
@@ -288,7 +302,18 @@ const Meetings = () => {
                 firstRecord.organizer?.role ||
                 firstRecord.supervisor?.supervisorRole ||
                 "",
+              attendanceStatus:
+                firstRecord.organizer?.attendanceStatus ||
+                firstRecord.organizer?.attendee ||
+                firstRecord.supervisor?.attendanceStatus ||
+                firstRecord.supervisor?.attendee,
+              attendee:
+                firstRecord.organizer?.attendanceStatus ||
+                firstRecord.organizer?.attendee ||
+                firstRecord.supervisor?.attendanceStatus ||
+                firstRecord.supervisor?.attendee,
             },
+            organizer: firstRecord.organizer,
             teachers: uniqueAttendees,
             duration: firstRecord.duration || "",
             meetingminutes: firstRecord.meetingminutes || "",
@@ -583,29 +608,110 @@ const Meetings = () => {
   };
 
   const getMeetingAttendees = (meeting: Meeting) => {
-    const attendees = [...meeting.teachers];
-    const organizer = meeting.supervisor;
-    const organizerId = organizer?.supervisorId;
-    const organizerEmail = organizer?.supervisorEmail?.trim().toLowerCase();
+    const normalizeStatus = (status?: string | null) => {
+      const normalized = status?.trim().toLowerCase();
+      return normalized === "present" || normalized === "absent"
+        ? normalized
+        : undefined;
+    };
+    const organizerId =
+      meeting.organizer?.organizerId || meeting.supervisor?.supervisorId || "";
+    const organizerEmail =
+      meeting.organizer?.organizerEmail ||
+      meeting.supervisor?.supervisorEmail ||
+      "";
     const organizerName =
-      organizer?.supervisorName || meeting.createdBy || "Unknown";
-    const organizerIsListed = attendees.some(
-      (attendee) =>
-        (organizerId && attendee.teacherId === organizerId) ||
-        (organizerEmail &&
-          attendee.teacherEmail.trim().toLowerCase() === organizerEmail)
-    );
-
-    if (!organizerIsListed) {
-      attendees.push({
+      meeting.organizer?.organizerName ||
+      meeting.supervisor?.supervisorName ||
+      meeting.createdBy ||
+      "Unknown";
+    const organizerStatus =
+      normalizeStatus(
+        meeting.organizer?.attendanceStatus || meeting.organizer?.attendee,
+      ) ||
+      normalizeStatus(
+        meeting.supervisor?.attendanceStatus || meeting.supervisor?.attendee,
+      );
+    const matchesOrganizer = (attendee: (typeof meeting.teachers)[number]) => {
+      const attendeeId = attendee.teacherId?.trim().toLowerCase() || "";
+      const attendeeEmail = attendee.teacherEmail?.trim().toLowerCase() || "";
+      const attendeeName = attendee.teacherName?.trim().toLowerCase() || "";
+      return (
+        (!!organizerId && attendeeId === organizerId.trim().toLowerCase()) ||
+        (!!organizerEmail &&
+          attendeeEmail === organizerEmail.trim().toLowerCase()) ||
+        (!!organizerName &&
+          attendeeName === organizerName.trim().toLowerCase())
+      );
+    };
+    const sourceAttendees = [...(meeting.teachers || [])];
+    if (organizerName && !sourceAttendees.some(matchesOrganizer)) {
+      sourceAttendees.push({
         teacherId: organizerId || `organizer-${meeting.meetingId}`,
         teacherName: organizerName,
-        teacherEmail: organizer?.supervisorEmail || "",
-        role: organizer?.supervisorRole || "organizer",
+        teacherEmail: organizerEmail,
+        role: meeting.organizer?.role || meeting.supervisor?.supervisorRole || "organizer",
+        attendanceStatus: organizerStatus,
+        attendee: organizerStatus || "absent",
       });
     }
 
-    return attendees.map((attendee) => ({
+    const uniqueAttendees: (typeof sourceAttendees) = [];
+    sourceAttendees.forEach((attendee) => {
+      const attendeeId = attendee.teacherId?.trim().toLowerCase() || "";
+      const attendeeEmail = attendee.teacherEmail?.trim().toLowerCase() || "";
+      const attendeeName = attendee.teacherName
+        ?.trim()
+        .replace(/\s+/g, " ")
+        .toLowerCase() || "";
+      const isOrganizer = matchesOrganizer(attendee);
+      const status =
+        (isOrganizer ? organizerStatus : undefined) ||
+        normalizeStatus(attendee.attendanceStatus) ||
+        normalizeStatus(attendee.attendee) ||
+        "absent";
+      const duplicateIndex = uniqueAttendees.findIndex((existing) => {
+        const existingId = existing.teacherId?.trim().toLowerCase() || "";
+        const existingEmail = existing.teacherEmail?.trim().toLowerCase() || "";
+        const existingName =
+          existing.teacherName
+            ?.trim()
+            .replace(/\s+/g, " ")
+            .toLowerCase() || "";
+        return (
+          (!!attendeeId && attendeeId === existingId) ||
+          (!!attendeeEmail && attendeeEmail === existingEmail) ||
+          (!!attendeeName &&
+            attendeeName === existingName &&
+            (!attendeeId || !existingId) &&
+            (!attendeeEmail ||
+              !existingEmail ||
+              attendeeEmail === existingEmail))
+        );
+      });
+      if (duplicateIndex < 0) {
+        uniqueAttendees.push({
+          ...attendee,
+          attendanceStatus: status,
+          attendee: status,
+        });
+        return;
+      }
+
+      const existing = uniqueAttendees[duplicateIndex];
+      const mergedStatus =
+        existing.attendee === "present" || status === "present"
+          ? "present"
+          : "absent";
+      uniqueAttendees[duplicateIndex] = {
+        ...existing,
+        ...attendee,
+        attendanceStatus: mergedStatus,
+        attendee: mergedStatus,
+      };
+    });
+
+    return uniqueAttendees.map((attendee) => ({
       ...attendee,
       isMe:
         (!!currentAdmin.id && attendee.teacherId === currentAdmin.id) ||
@@ -1140,25 +1246,34 @@ const Meetings = () => {
                 <span>Attendance</span>
               </div>
               <div className="divide-y max-h-40 overflow-y-auto text-sm">
-                {selectedMeetingDetails.teachers.map((teacher, index) => (
+                {getMeetingAttendees(selectedMeetingDetails).map(
+                  (teacher, index) => (
                   <div
-                    key={index}
+                    key={
+                      teacher.teacherId ||
+                      teacher.teacherEmail ||
+                      `${teacher.teacherName}-${index}`
+                    }
                     className="flex justify-between items-center px-4 py-2"
                   >
                     <span className="text-[#4F46E5]">
-                      {teacher.teacherName}
+                      {teacher.teacherName || "Unknown attendee"}
                     </span>
                     <span
                       className={`text-lg ${
-                        teacher.attendee === "present"
+                        (teacher.attendanceStatus || teacher.attendee) === "present"
                           ? "text-green-600"
                           : "text-red-500"
                       }`}
                     >
-                      {teacher.attendee === "present" ? "✔" : "✘"}
+                      {(teacher.attendanceStatus || teacher.attendee) ===
+                      "present"
+                        ? "✔"
+                        : "✘"}
                     </span>
                   </div>
-                ))}
+                  ),
+                )}
               </div>
             </div>
             <div className="mb-6">

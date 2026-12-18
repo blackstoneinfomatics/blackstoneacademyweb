@@ -263,8 +263,6 @@ export const AppApiEndpoints = {
     CREATE: "/addadminMeeting",
     UPDATE: "/allAdminMeeting",
     GET_LIST: "/allAdminMeeting",
-    GET: "/allAdminMeeting/meetingId",
-    UPDATE_ADMIN: "/allAdminMeeting/update",
   },
 
   PACKAGAE: {

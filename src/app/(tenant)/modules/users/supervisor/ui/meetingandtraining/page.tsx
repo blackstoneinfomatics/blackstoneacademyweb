@@ -28,9 +28,12 @@ interface ApiResponse {
 }
 
 interface Teacher {
-  teacherId: string;
-  teacherName: string;
-  teacherEmail: string;
+  teacherId?: string;
+  teacherName?: string;
+  teacherEmail?: string;
+  participantId?: string;
+  attendanceStatus?: string;
+  minutesAttended?: number;
   attendee?: string;
   role?: string;
   participantName?: string;
@@ -53,6 +56,8 @@ interface Attendee {
   email?: string;
 
   attendee?: string;
+  attendanceStatus?: string;
+  minutesAttended?: number;
   role?: string;
   isMe?: boolean;
 }
@@ -75,19 +80,25 @@ interface BaseMeeting {
   updatedBy?: string;
   __v?: number;
 
-  teacher?: Teacher[];
-  participants?: Teacher[];
+  teacher?: Teacher[] | Teacher;
+  participants?: Teacher[] | Teacher;
   organizer?: {
     organizerId?: string;
     organizerName?: string;
     organizerEmail?: string;
     role?: string;
+    attendanceStatus?: string;
+    minutesAttended?: number;
+    attendee?: string;
   };
 
   supervisor?: {
     supervisorId: string;
     supervisorName: string;
     supervisorEmail: string;
+    attendanceStatus?: string;
+    minutesAttended?: number;
+    attendee?: string;
   };
 
   admin?: {
@@ -95,6 +106,9 @@ interface BaseMeeting {
     adminName: string;
     adminEmail: string;
     adminRole: string;
+    attendanceStatus?: string;
+    minutesAttended?: number;
+    attendee?: string;
   };
 }
 
@@ -182,36 +196,6 @@ const ScheduledClasses = () => {
 
     // Handle single object case
     return teacher.teacherName || "No teacher";
-  };
-
-  const getTeacherArray = (teacher: any): Teacher[] => {
-    console.log("getTeacherArray - raw teacher:", teacher);
-
-    if (!teacher) {
-      console.warn("getTeacherArray - teacher is null/undefined");
-      return [];
-    }
-
-    if (Array.isArray(teacher) && teacher.length > 0) {
-      console.log(
-        "getTeacherArray - teacher is non-empty array, length:",
-        teacher.length,
-      );
-      return teacher;
-    }
-
-    if (Array.isArray(teacher) && teacher.length === 0) {
-      console.warn("getTeacherArray - teacher is empty array");
-      return [];
-    }
-
-    if (typeof teacher === "object" && teacher.teacherName) {
-      console.log("getTeacherArray - teacher is single object");
-      return [teacher];
-    }
-
-    console.warn("getTeacherArray - teacher is in unexpected format");
-    return [];
   };
 
   // Group meetings function
@@ -337,13 +321,23 @@ const ScheduledClasses = () => {
     });
   };
 
+  const normalizeAttendanceStatus = (status?: string | null) => {
+    const normalized = status?.trim().toLowerCase();
+    return normalized === "present" || normalized === "absent"
+      ? normalized
+      : undefined;
+  };
+
   const getAttendees = (item: AnyMeeting): Attendee[] => {
-    const attendees: Attendee[] =
+    const asArray = (value?: Attendee[] | Attendee): Attendee[] =>
+      Array.isArray(value) ? value : value ? [value] : [];
+    const participantSources = asArray(item.participants);
+    const attendees =
       "attendees" in item && Array.isArray(item.attendees)
         ? [...item.attendees]
-        : "teacher" in item && Array.isArray(item.teacher)
-          ? [...item.teacher]
-          : [];
+        : asArray(item.teacher).length > 0
+          ? asArray(item.teacher)
+          : participantSources;
     const organizerId =
       item.organizer?.organizerId ||
       item.supervisor?.supervisorId ||
@@ -363,20 +357,48 @@ const ScheduledClasses = () => {
     const organizerRole =
       item.organizer?.role ||
       (item.supervisor ? "supervisor" : item.admin ? "admin" : "organizer");
-    const organizerIsListed = attendees.some((attendee) => {
-      const attendeeId =
-        attendee.teacherId || attendee.participantId || attendee.id || "";
-      const attendeeEmail = (
-        attendee.teacherEmail ||
-        attendee.participantEmail ||
-        attendee.email ||
-        ""
-      ).toLowerCase();
-      return (
-        (organizerId && attendeeId === organizerId) ||
-        (organizerEmail && attendeeEmail === organizerEmail.toLowerCase())
+    const organizerStatus =
+      normalizeAttendanceStatus(
+        item.organizer?.attendanceStatus || item.organizer?.attendee,
+      ) ||
+      normalizeAttendanceStatus(
+        item.supervisor?.attendanceStatus || item.supervisor?.attendee,
+      ) ||
+      normalizeAttendanceStatus(
+        item.admin?.attendanceStatus || item.admin?.attendee,
       );
-    });
+    const matchesPerson = (
+      attendee: Attendee,
+      personId: string,
+      personEmail: string,
+      personName: string,
+    ) => {
+      const attendeeId = String(
+        attendee.teacherId || attendee.participantId || attendee.id || "",
+      ).toLowerCase();
+      const attendeeEmail = String(
+        attendee.teacherEmail ||
+          attendee.participantEmail ||
+          attendee.email ||
+          "",
+      ).toLowerCase();
+      const attendeeName = String(
+        attendee.teacherName ||
+          attendee.participantName ||
+          attendee.name ||
+          "",
+      )
+        .trim()
+        .toLowerCase();
+      return (
+        (!!personId && attendeeId === personId.toLowerCase()) ||
+        (!!personEmail && attendeeEmail === personEmail.toLowerCase()) ||
+        (!!personName && attendeeName === personName.trim().toLowerCase())
+      );
+    };
+    const organizerIsListed = attendees.some((attendee) =>
+      matchesPerson(attendee, organizerId, organizerEmail, organizerName),
+    );
 
     if (organizerName && !organizerIsListed) {
       attendees.push({
@@ -384,24 +406,135 @@ const ScheduledClasses = () => {
         participantName: organizerName,
         participantEmail: organizerEmail,
         role: organizerRole,
+        attendanceStatus: organizerStatus,
+        attendee: organizerStatus || "absent",
       });
     }
 
-    return attendees.map((attendee) => {
-      const attendeeId =
-        attendee.teacherId || attendee.participantId || attendee.id || "";
-      const attendeeEmail = (
+    const uniqueAttendees: Attendee[] = [];
+    attendees.forEach((attendee) => {
+      const attendeeIds = [
+        attendee.teacherId,
+        attendee.participantId,
+        attendee.id,
+      ]
+        .map((id) => String(id || "").trim().toLowerCase())
+        .filter(Boolean);
+      const attendeeEmail = String(
         attendee.teacherEmail ||
-        attendee.participantEmail ||
-        attendee.email ||
-        ""
-      ).toLowerCase();
-      const attendeeName =
+          attendee.participantEmail ||
+          attendee.email ||
+          "",
+      )
+        .trim()
+        .toLowerCase();
+      const attendeeName = String(
         attendee.teacherName ||
-        attendee.participantName ||
-        attendee.name ||
-        "";
+          attendee.participantName ||
+          attendee.name ||
+          "",
+      )
+        .trim()
+        .replace(/\s+/g, " ")
+        .toLowerCase();
+      const participantSource = participantSources.find(
+        (participant) =>
+          matchesPerson(
+            participant,
+            attendeeIds[0] || "",
+            attendeeEmail,
+            attendeeName,
+          ) ||
+          attendeeIds
+            .slice(1)
+            .some((id) => matchesPerson(participant, id, "", "")),
+      );
+      const isOrganizer = matchesPerson(
+        attendee,
+        organizerId,
+        organizerEmail,
+        organizerName,
+      );
+      const status =
+        (isOrganizer ? organizerStatus : undefined) ||
+        normalizeAttendanceStatus(participantSource?.attendanceStatus) ||
+        normalizeAttendanceStatus(participantSource?.attendee) ||
+        normalizeAttendanceStatus(attendee.attendanceStatus) ||
+        normalizeAttendanceStatus(attendee.attendee) ||
+        "absent";
+      const duplicateIndex = uniqueAttendees.findIndex((existing) => {
+        const existingIds = [
+          existing.teacherId,
+          existing.participantId,
+          existing.id,
+        ]
+          .map((id) => String(id || "").trim().toLowerCase())
+          .filter(Boolean);
+        const existingEmail = String(
+          existing.teacherEmail ||
+            existing.participantEmail ||
+            existing.email ||
+            "",
+        )
+          .trim()
+          .toLowerCase();
+        const existingName = String(
+          existing.teacherName ||
+            existing.participantName ||
+            existing.name ||
+            "",
+        )
+          .trim()
+          .replace(/\s+/g, " ")
+          .toLowerCase();
+        return (
+          attendeeIds.some((id) => existingIds.includes(id)) ||
+          (!!attendeeEmail && attendeeEmail === existingEmail) ||
+          (!!attendeeName &&
+            attendeeName === existingName &&
+            (!attendeeIds.length || !existingIds.length) &&
+            (!attendeeEmail ||
+              !existingEmail ||
+              attendeeEmail === existingEmail))
+        );
+      });
+      if (duplicateIndex < 0) {
+        uniqueAttendees.push({
+          ...attendee,
+          attendanceStatus: status,
+          attendee: status,
+        });
+      } else {
+        const current = uniqueAttendees[duplicateIndex];
+        const mergedStatus =
+          current.attendee === "present" || status === "present"
+            ? "present"
+            : "absent";
+        uniqueAttendees[duplicateIndex] = {
+          ...current,
+          ...attendee,
+          attendanceStatus: mergedStatus,
+          attendee: mergedStatus,
+        };
+      }
+    });
 
+    return uniqueAttendees.map((attendee) => {
+      const attendeeId = String(
+        attendee.teacherId || attendee.participantId || attendee.id || "",
+      );
+      const attendeeEmail = String(
+        attendee.teacherEmail ||
+          attendee.participantEmail ||
+          attendee.email ||
+          "",
+      );
+      const attendeeName = String(
+        attendee.teacherName ||
+          attendee.participantName ||
+          attendee.name ||
+          "",
+      );
       return {
         ...attendee,
         isMe:
@@ -612,6 +745,8 @@ if (!token) {
                 email: t.email,
 
                 attendee: t.attendee,
+                attendanceStatus: t.attendanceStatus,
+                minutesAttended: t.minutesAttended,
                 role:
                   t.role ||
                   (["teacher", "supervisor", "admin", "academiccoach"].includes(
@@ -863,6 +998,8 @@ if (!token) {
             participantEmail: att.participantEmail,
             email: att.email,
             attendee: att.attendee,
+            attendanceStatus: att.attendanceStatus,
+            minutesAttended: att.minutesAttended,
           })),
         };
         setSelectedMeetingDetails(meetingForModal);
@@ -951,6 +1088,8 @@ if (!token) {
               email: t.email || "",
 
               attendee: t.attendee,
+              attendanceStatus: t.attendanceStatus,
+              minutesAttended: t.minutesAttended,
             })),
           };
         },
@@ -1636,10 +1775,17 @@ if (!token) {
                 <span>Attendance</span>
               </div>
               <div className="divide-y max-h-40 overflow-y-auto text-sm">
-                {getTeacherArray(selectedMeetingDetails.teacher).map(
+                {getAttendees(selectedMeetingDetails).map(
                   (teacher, index) => (
                     <div
-                      key={index}
+                      key={
+                        teacher.teacherId ||
+                        teacher.participantId ||
+                        teacher.id ||
+                        teacher.teacherEmail ||
+                        teacher.participantEmail ||
+                        index
+                      }
                       className="flex justify-between items-center px-4 py-2"
                     >
                       <span className="text-[#4F46E5]">

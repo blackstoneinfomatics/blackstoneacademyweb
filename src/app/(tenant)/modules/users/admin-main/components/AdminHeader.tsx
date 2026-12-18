@@ -160,7 +160,10 @@ export default function AdminHeader({
   }, [userId]);
 
   useEffect(() => {
-    const socket = io(AppApiEndpoints.API_END_POINT);
+    const socket = io(AppApiEndpoints.API_END_POINT, {
+      transports: ["websocket"],
+      withCredentials: true,
+    });
 
     socket.on("notification", (data: any) => {
       setNotifications((prev) => [data, ...prev]);

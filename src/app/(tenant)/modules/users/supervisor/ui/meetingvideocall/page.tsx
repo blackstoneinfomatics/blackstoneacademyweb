@@ -1,38 +1,25 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import { JitsiMeeting } from "@jitsi/react-sdk";
 import axios from "axios";
 import BaseLayout3 from "@/app/(tenant)/modules/users/supervisor/components/BaseLayout3";
 import SupervisorHeader from "../../components/supervisorHeader";
 import { useSearchParams } from "next/navigation";
 import { AppApiEndpoints } from "@/app/_components/contents/api-endpoints";
-
-interface Attendance {
-  id: string | null;
-  studentId: string;
-  name: string;
-  startTime: string | null;
-  endTime: string | null;
-  joined: boolean;
-  joinTime: string;
-  leaveTime: string;
-}
-
-interface Supervisor {
-  supervisorId: string;
-  supervisorName: string;
-  supervisorEmail: string;
-  supervisorRole: string;
-}
-
-interface Teacher {
-  teacherId: string;
-  teacherName: string;
-  teacherEmail: string;
-  attendee: string;
-  _id: string;
-}
+import MeetingAttendanceSummary from "@/app/_components/MeetingAttendanceSummary";
+import {
+  createMeetingAttendanceTracker,
+  getMeetingEndTimestamp,
+  getMeetingMinutesErrorMessage,
+  getMeetingRoster,
+  getMeetingRosterAttendance,
+  getTrackedMeetingAttendance,
+  getUnlistedMeetingAttendees,
+  recordMeetingParticipantJoined,
+  recordMeetingParticipantLeft,
+} from "@/app/utils/meeting-attendance";
+import type { MeetingAttendanceTracker, MeetingRosterPerson } from "@/app/utils/meeting-attendance";
 
 interface Meeting {
   _id: string;
@@ -54,30 +41,26 @@ interface Meeting {
     supervisorId: string;
     supervisorName: string;
     supervisorEmail: string;
+    attendanceStatus?: string;
+    attendee?: string;
+  };
+  organizer?: {
+    organizerId?: string;
+    organizerName?: string;
+    organizerEmail?: string;
+    attendanceStatus?: string;
+    attendee?: string;
   };
   admin?: {
     adminId: string;
     adminName: string;
     adminEmail: string;
     adminRole: string;
+    attendanceStatus?: string;
+    attendee?: string;
   };
-  teacher:
-    | Array<{
-        teacherId: string;
-        teacherName: string;
-        teacherEmail: string;
-        attendee?: string;
-      }>
-    | {
-        teacherId: string;
-        teacherName: string;
-        teacherEmail: string;
-      };
-  participants?: Array<{
-    studentId: string;
-    studentName: string;
-    studentEmail: string;
-  }>;
+  teacher: MeetingRosterPerson[] | MeetingRosterPerson;
+  participants?: MeetingRosterPerson[] | MeetingRosterPerson;
 }
 
 export default function Page() {
@@ -89,8 +72,14 @@ export default function Page() {
   const [roomName, setRoomName] = useState("");
   const [isLoadingMeeting, setIsLoadingMeeting] = useState(true);
   const [meetingLoadError, setMeetingLoadError] = useState<string | null>(null);
-  const [attendance, setAttendance] = useState<Attendance[]>([]);
-  const attendanceRef = useRef(attendance);
+  const [attendance, setAttendance] = useState<MeetingAttendanceTracker[]>([]);
+  const [meetingStartedAtMs, setMeetingStartedAtMs] = useState<number | null>(null);
+  const [hasJoinedMeeting, setHasJoinedMeeting] = useState(false);
+  const [meetingEndCheck, setMeetingEndCheck] = useState(0);
+  const [meetingEndedAtMs, setMeetingEndedAtMs] = useState<number | null>(null);
+  const [meetingUpdateError, setMeetingUpdateError] = useState<string | null>(
+    null,
+  );
   const seacrh = useSearchParams();
   const meetingId = seacrh.get("id");
   const [meetingUpdate, setMeetingUpdate] = useState(false);
@@ -153,24 +142,26 @@ export default function Page() {
         }
 
         if (cancelled) return;
-        setClassData(meeting);
+        const supervisorId = localStorage.getItem("SupervisorPortalId");
+        const supervisorName = localStorage.getItem("SupervisorPortalName");
+        const meetingDetails = {
+          ...meeting,
+          supervisor: meeting.supervisor || (supervisorId || supervisorName
+            ? {
+                supervisorId: supervisorId || "",
+                supervisorName: supervisorName || "Supervisor",
+                supervisorEmail: localStorage.getItem("SupervisorPortalEmail") || "",
+              }
+            : undefined),
+        };
+        setClassData(meetingDetails);
         setRoomName(meeting.meetingId || meetingId);
-
-        const initialAttendance = (meeting.participants || []).map((p: any) => ({
-          id: null,
-          studentId: (p.studentId || p.participantId || p._id || "")
-            .toString()
-            .replace(/\s/g, "")
-            .trim(),
-          name: p.studentName || p.participantName,
-          startTime: null,
-          endTime: null,
-          joined: false,
-          joinTime: "",
-          leaveTime: "",
-        }));
-
-        setAttendance(initialAttendance);
+        setMeetingStartedAtMs(null);
+        setHasJoinedMeeting(false);
+        setMeetingEndedAtMs(null);
+        setAttendance(
+          createMeetingAttendanceTracker(getMeetingRoster(meetingDetails)),
+        );
       } catch (err) {
         console.error("Failed to load meeting details:", err);
         if (!cancelled) {
@@ -188,12 +179,22 @@ export default function Page() {
   }, [meetingId]);
 
   useEffect(() => {
-    console.log("📝 ATTENDANCE STATE UPDATED:", attendance);
-    attendanceRef.current = attendance;
-  }, [attendance]);
+    const endTimestamp = getMeetingEndTimestamp(
+      classData?.selectedDate,
+      classData?.endTime,
+    );
+    if (endTimestamp === null || endTimestamp <= Date.now()) return;
+
+    const timeout = window.setTimeout(
+      () => setMeetingEndCheck((check) => check + 1),
+      Math.min(endTimestamp - Date.now() + 1, 2147483647),
+    );
+    return () => window.clearTimeout(timeout);
+  }, [classData?.selectedDate, classData?.endTime, meetingEndCheck]);
 
   // Function to handle API update
   const handleMeetingMinutesUpdate = async () => {
+    setMeetingUpdateError(null);
     console.log("═══════════════════════════════════════════════════");
     console.log("📌 SUBMIT CLICKED - UPDATING MEETING MINUTES");
     console.log("═══════════════════════════════════════════════════");
@@ -202,47 +203,108 @@ export default function Page() {
     console.log("⏰ END TIME:", endTime);
     console.log("📋 CLASS DATA:", classData);
 
-    let duration = "";
-    if (startTime && endTime) {
-      duration = calculateDuration(startTime, endTime);
-      console.log("⏱️ CALCULATED DURATION:", duration);
-    } else {
-      console.warn("⚠️ MISSING START OR END TIME");
-    }
+    const actualMeetingDurationMs =
+      meetingStartedAtMs === null
+        ? 0
+        : Math.max(
+            0,
+            (meetingEndedAtMs ?? Date.now()) - meetingStartedAtMs,
+          );
+    const actualDurationMinutes = Math.floor(actualMeetingDurationMs / 60000);
+    const duration =
+      meetingStartedAtMs !== null
+        ? `${Math.floor(actualDurationMinutes / 60)}h ${actualDurationMinutes % 60}m`
+        : startTime && endTime
+          ? calculateDuration(startTime, endTime)
+          : "";
+    console.log("⏱️ ACTUAL ELAPSED DURATION:", duration);
 
     console.log("════ CURRENT ATTENDANCE STATE ════");
     console.log(JSON.stringify(attendance, null, 2));
 
-    // Use participants and map to teacher format
-    const participants = classData?.participants || [];
-    console.log("👥 PARTICIPANTS FROM CLASS DATA:", participants);
+    const roster = getMeetingRoster(classData);
+    const organizer = roster.find((person) => person.isOrganizer) ?? {
+      key: "organizer:unknown",
+      participantId: "",
+      name: "Organizer",
+      isOrganizer: true,
+    };
+    const participants = roster.filter((person) => !person.isOrganizer);
+    if (participants.some((person) => !person.participantId)) {
+      setMeetingUpdateError(
+        "A meeting participant is missing their participant ID.",
+      );
+      return;
+    }
 
-    // Create teacher payload from participants and match with attendance
-    const teacherPayload = participants.map((p: any) => {
-      const id = p.participantId || p.studentId || p._id;
-      const name = p.participantName || p.studentName || "Unknown Participant";
-      const email = p.participantEmail || p.studentEmail || "no email";
-
-      console.log("PROCESSING:", { id, name, email });
-
-      // Check if participant is in attendance list and if they joined
-      
-
+    const meetingParticipants = [
+      ...(Array.isArray(classData?.participants)
+        ? classData.participants
+        : classData?.participants
+          ? [classData.participants]
+          : []),
+      ...(Array.isArray(classData?.teacher)
+        ? classData.teacher
+        : classData?.teacher
+          ? [classData.teacher]
+          : []),
+    ];
+    const teacherPayload = participants.map((rosterPerson) => {
+      const sourcePerson = meetingParticipants.find((person) => {
+        const sourceId =
+          person.participantId ||
+          person.studentId ||
+          person.teacherId ||
+          person._id;
+        return (
+          String(sourceId || "") === rosterPerson.participantId ||
+          (person.name || person.participantName || person.teacherName || "")
+            .trim()
+            .toLowerCase() === rosterPerson.name.trim().toLowerCase()
+        );
+      });
       return {
-        teacherId: id,
-        teacherName: name,
-        teacherEmail: email,
-        attendee: "present",
+        teacherId: rosterPerson.participantId,
+        teacherName:
+          sourcePerson?.participantName ||
+          sourcePerson?.studentName ||
+          sourcePerson?.teacherName ||
+          sourcePerson?.name ||
+          rosterPerson.name,
+        teacherEmail:
+          sourcePerson?.participantEmail ||
+          sourcePerson?.studentEmail ||
+          sourcePerson?.teacherEmail ||
+          "no email",
+        attendee: getMeetingRosterAttendance(
+          rosterPerson,
+          attendance,
+          meetingEndedAtMs,
+          actualMeetingDurationMs,
+        ).attendanceStatus,
       };
     });
-
-    console.log("👨‍🏫 FINAL TEACHER PAYLOAD:", teacherPayload);
 
     const payload = {
       meetingminutes: meetingMinutes,
       duration,
       meetingStatus: "Completed",
       teacher: teacherPayload,
+      organizer: getMeetingRosterAttendance(
+        organizer,
+        attendance,
+        meetingEndedAtMs,
+        actualMeetingDurationMs,
+      ),
+      participants: participants.map((person) => ({
+          participantId: person.participantId,
+          ...getMeetingRosterAttendance(
+            person,
+            attendance,
+            meetingEndedAtMs,
+            actualMeetingDurationMs,
+          ),
+        })),
     };
 
     console.log("════ FINAL PAYLOAD TO SEND ════");
@@ -259,6 +321,7 @@ export default function Page() {
 
       if (!token) {
         console.error("❌ NO TOKEN FOUND");
+        setMeetingUpdateError("Please sign in again before saving meeting minutes.");
         return;
       }
 
@@ -284,7 +347,9 @@ export default function Page() {
       if (!response.ok) {
         const errorData = await response.text();
         console.error("❌ RESPONSE ERROR:", errorData);
-        throw new Error(`HTTP Error: ${response.status}`);
+        throw new Error(
+          getMeetingMinutesErrorMessage(errorData, response.status),
+        );
       }
 
       const result = await response.json();
@@ -294,6 +359,9 @@ export default function Page() {
       setMeetingUpdate(false);
     } catch (error) {
       console.error("❌ ERROR UPDATING MEETING MINUTES:", error);
+      setMeetingUpdateError(
+        error instanceof Error ? error.message : "Failed to update meeting minutes.",
+      );
     }
   };
 
@@ -314,6 +382,30 @@ if (isNaN(start.getTime()) || isNaN(end.getTime())) {
     const minutes = diffMins % 60;
     return `${hours}h ${minutes}m`;
   };
+
+  const meetingRoster = getMeetingRoster(classData);
+  const meetingEndTimestamp = getMeetingEndTimestamp(
+    classData?.selectedDate,
+    classData?.endTime,
+  );
+  const meetingHasEnded =
+    meetingEndTimestamp !== null && Date.now() > meetingEndTimestamp;
+  const meetingJoinBlocked = meetingHasEnded && !hasJoinedMeeting;
+  const actualMeetingDurationMs =
+    meetingStartedAtMs === null
+      ? 0
+      : Math.max(
+          0,
+          (meetingEndedAtMs ?? Date.now()) - meetingStartedAtMs,
+        );
+  const organizer = meetingRoster.find((person) => person.isOrganizer) ?? {
+    key: "organizer:unknown",
+    participantId: "",
+    name: "Organizer",
+    isOrganizer: true,
+  };
+  const participantRoster = meetingRoster.filter((person) => !person.isOrganizer);
+  const unlistedAttendees = getUnlistedMeetingAttendees(meetingRoster, attendance);
 
   return (
     <BaseLayout3>
@@ -403,6 +495,13 @@ if (isNaN(start.getTime()) || isNaN(end.getTime())) {
                     >
                       {meetingLoadError}
                     </div>
+                  ) : meetingJoinBlocked ? (
+                    <div
+                      role="alert"
+                      className="flex h-full items-center justify-center p-4 text-center text-sm text-red-600"
+                    >
+                      This meeting has already ended.
+                    </div>
                   ) : roomName.trim() ? (
                     <JitsiMeeting
                       roomName={roomName}
@@ -433,94 +532,68 @@ if (isNaN(start.getTime()) || isNaN(end.getTime())) {
                       onApiReady={(externalApi) => {
                         console.log("🎥 JITSI API READY");
 
-                        // ✅ Handle Participant Joined
                         externalApi.addListener(
                           "participantJoined",
                           (event) => {
                             console.log("👤 PARTICIPANT JOINED:", event);
-                            const joinTime = new Date().toLocaleTimeString([], {
+                            const joinedAtMs = Date.now();
+                            const joinTime = new Date(
+                              joinedAtMs,
+                            ).toLocaleTimeString([], {
                               hour: "2-digit",
                               minute: "2-digit",
                               hour12: true,
                             });
-
-                            // try extract studentId from displayName like "Name | ID : <studentId>"
-                            let name = event.displayName || "Guest";
-                            if (!event) return;
-                            let extractedStudentId: string | null = null;
-                            if (name.includes("| ID :")) {
-                              const parts = name.split("| ID :");
-                              name = parts[0].trim();
-                              extractedStudentId = parts[1].replace(/\s/g, "").trim();
-                            }
-
-                            setAttendance((prev) => {
-                              // try match by studentId (from DB), then by name, else fallback to jitsi id
-                              const byStudentIdIndex = extractedStudentId
-                                ? prev.findIndex((a) => a.studentId === extractedStudentId)
-                                : -1;
-                              const byNameIndex = prev.findIndex((a) => a.name?.toLowerCase().trim() === name.toLowerCase().trim());
-                              const existingIndex = byStudentIdIndex !== -1 ? byStudentIdIndex : byNameIndex;
-
-                              const updated = [...prev];
-
-                              if (existingIndex !== -1) {
-                                // update existing DB record (keep DB studentId) and store jitsi id
-                                const existing = updated[existingIndex];
-                                updated[existingIndex] = {
-                                  ...existing,
-                                  id: event.id, // jitsi id
-                                  studentId: existing.studentId || extractedStudentId || event.id,
-                                  name: existing.name || name,
-                                  joined: true,
-                                  joinTime,
-                                  leaveTime: "",
-                                };
-                              } else {
-                                // add new attendee (use extractedStudentId if present, else jitsi id)
-                                updated.push({
-                                  id: event.id,
-                                  studentId: extractedStudentId || event.id,
-                                  name,
-                                  startTime: null,
-                                  endTime: null,
-                                  joined: true,
-                                  joinTime,
-                                  leaveTime: "",
-                                });
-                              }
-
-                              return updated;
-                            });
+                            setAttendance((prev) =>
+                              recordMeetingParticipantJoined(
+                                prev,
+                                event.id,
+                                event.displayName || "Guest",
+                                joinTime,
+                                joinedAtMs,
+                              ),
+                            );
                           },
                         );
 
-                        // 🔴 Handle Participant Left
                         externalApi.addListener("participantLeft", (event) => {
                           console.log("👤 PARTICIPANT LEFT:", event);
-                          const leaveTime = new Date().toLocaleTimeString([], {
+                          const leftAtMs = Date.now();
+                          const leaveTime = new Date(leftAtMs).toLocaleTimeString([], {
                             hour: "2-digit",
                             minute: "2-digit",
                             hour12: true,
                           });
-
-                          setAttendance((prev) => {
-                            const updated = prev.map((a) =>
-                              a.id === event.id
-                                ? {
-                                    ...a,
-                                    leaveTime,
-                                    // keep joined=true so payload treats them as present if they had joined
-                                    joined: true,
-                                  }
-                                : a,
-                            );
-                            return updated;
-                          });
+                          setAttendance((prev) =>
+                            recordMeetingParticipantLeft(
+                              prev,
+                              event.id,
+                              leaveTime,
+                              leftAtMs,
+                            ),
+                          );
                         });
 
-                        // 🎥 Host/teacher Joined Call
                         externalApi.addListener("videoConferenceJoined", () => {
+                          setHasJoinedMeeting(true);
+                          const joinedAtMs = Date.now();
+                          setMeetingStartedAtMs(joinedAtMs);
+                          const supervisorId =
+                            localStorage.getItem("SupervisorPortalId") || "";
+                          const supervisorName =
+                            localStorage.getItem("SupervisorPortalName") ||
+                            "Supervisor";
+                          const localUserKey =
+                            supervisorId ||
+                            `local:${supervisorName.trim().toLowerCase()}`;
+                          const joinTime = new Date(joinedAtMs).toLocaleTimeString(
+                            [],
+                            {
+                              hour: "2-digit",
+                              minute: "2-digit",
+                              hour12: true,
+                            },
+                          );
                           const startCallTime = new Date().toLocaleTimeString(
                             [],
                             {
@@ -533,9 +606,28 @@ if (isNaN(start.getTime()) || isNaN(end.getTime())) {
                           console.log("🎥 VIDEO CONFERENCE JOINED");
                           console.log("⏰ CALL START TIME:", startCallTime);
                           setStartTime(startCallTime);
+                          setAttendance((prev) =>
+                            recordMeetingParticipantJoined(
+                              prev,
+                              localUserKey,
+                              jitsiUserInfo.displayName,
+                              joinTime,
+                              joinedAtMs,
+                            ),
+                          );
                         });
 
                         externalApi.addListener("videoConferenceLeft", () => {
+                          setHasJoinedMeeting(false);
+                          const endedAtMs = Date.now();
+                          const supervisorId =
+                            localStorage.getItem("SupervisorPortalId") || "";
+                          const supervisorName =
+                            localStorage.getItem("SupervisorPortalName") ||
+                            "Supervisor";
+                          const localUserKey =
+                            supervisorId ||
+                            `local:${supervisorName.trim().toLowerCase()}`;
                           const endCallTime = new Date().toLocaleTimeString(
                             [],
                             {
@@ -548,7 +640,17 @@ if (isNaN(start.getTime()) || isNaN(end.getTime())) {
                           console.log("🎥 VIDEO CONFERENCE LEFT");
                           console.log("⏰ CALL END TIME:", endCallTime);
                           setEndTime(endCallTime);
+                          setAttendance((prev) =>
+                            recordMeetingParticipantLeft(
+                              prev,
+                              localUserKey,
+                              endCallTime,
+                              endedAtMs,
+                            ),
+                          );
+                          setMeetingEndedAtMs(endedAtMs);
                           console.log("📋 OPENING MEETING UPDATE MODAL");
+                          setMeetingUpdateError(null);
                           setMeetingUpdate(true);
                         });
                       }}
@@ -578,55 +680,55 @@ if (isNaN(start.getTime()) || isNaN(end.getTime())) {
             <h2 className="text-lg font-semibold text-gray-800 dark:text-[#fff]">
               Update Meeting Minutes
             </h2>
+            {meetingUpdateError && (
+              <p className="text-sm text-red-600" role="alert">
+                {meetingUpdateError}
+              </p>
+            )}
 
             {/* Content */}
             <div className="flex flex-col md:flex-row gap-6">
-              {/* Attendees List - ONLY SHOW WHO JOINED */}
-              <div className="md:w-1/2 border border-[#343434] rounded-lg p-4 h-72 overflow-y-auto">
-                <h3 className="text-base font-medium text-gray-700 mb-2 dark:text-[#fff]">
-                  Attendees:
+              <div className="md:w-1/2 border border-[#343434] rounded-lg p-4 h-72 overflow-y-auto space-y-3">
+                <h3 className="text-base font-medium text-gray-700 dark:text-[#fff]">
+                  Attendance:
                 </h3>
-                <ul className="list-disc list-inside text-sm text-gray-800 space-y-1 dark:text-[#fff]">
-                  {attendance
-                    .filter((a) => a.joined) // ✅ Only show who joined
-                    .map((a) => {
-                      let status: JSX.Element;
-
-                      if (a.leaveTime) {
-                        status = (
-                          <span className="text-gray-600">
-                            🚪 Left at {a.leaveTime}
-                          </span>
-                        );
-                      } else {
-                        status = (
-                          <span className="text-green-600">
-                            ✅ In Meeting
-                          </span>
-                        );
-                      }
-
-                      console.log("📋 RENDERING ATTENDEE:", {
-                        name: a.name,
-                        studentId: a.studentId,
-                        joined: a.joined,
-                        joinTime: a.joinTime,
-                        leaveTime: a.leaveTime,
-                      });
-
-                      return (
-                        <li key={a.id || a.studentId}>
-                          <span className="font-medium">{a.name}</span> –{" "}
-                          {status}
-                        </li>
-                      );
-                    })}
-                </ul>
-
-                {/* Show message if no one joined */}
-                {attendance.filter((a) => a.joined).length === 0 && (
-                  <p className="text-gray-500 italic mt-4">
-                    No one joined this meeting
+                <MeetingAttendanceSummary
+                  label={`Organizer - ${organizer.name}`}
+                  value={getMeetingRosterAttendance(
+                    organizer,
+                    attendance,
+                    meetingEndedAtMs,
+                    actualMeetingDurationMs,
+                  )}
+                />
+                {participantRoster.length > 0 || unlistedAttendees.length > 0 ? (
+                  <>
+                    {participantRoster.map((person) => (
+                      <MeetingAttendanceSummary
+                        key={person.key}
+                        label={`Participant - ${person.name}`}
+                        value={getMeetingRosterAttendance(
+                          person,
+                          attendance,
+                          meetingEndedAtMs,
+                          actualMeetingDurationMs,
+                        )}
+                      />
+                    ))}
+                    {unlistedAttendees.map((attendee) => (
+                      <MeetingAttendanceSummary
+                        key={`attendee:${attendee.id || attendee.studentId}`}
+                        label={`Attendee - ${attendee.name}`}
+                        value={getTrackedMeetingAttendance(
+                          attendee,
+                          meetingEndedAtMs,
+                        )}
+                      />
+                    ))}
+                  </>
+                ) : (
+                  <p className="text-sm text-gray-500 dark:text-gray-300">
+                    No participants in this meeting.
                   </p>
                 )}
               </div>
