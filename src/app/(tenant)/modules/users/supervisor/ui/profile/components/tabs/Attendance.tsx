@@ -603,13 +603,13 @@ const Attendance = () => {
         {summaryCards.map((card) => (
           <section
             key={card.label}
-            className="rounded-lg bg-white px-3 py-2.5 dark:bg-[#30343f]"
+            className="rounded-lg bg-white px-3 py-3 dark:bg-[#30343f]"
           >
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] text-[#475467] dark:text-gray-300">
+              <p className="text-[12px] text-[#475467] dark:text-gray-300">
                 {card.label}
               </p>
-              <p className="text-[10px] text-[#667085] dark:text-gray-400">
+              <p className="text-[11px] text-[#667085] dark:text-gray-400">
                 This Month
               </p>
             </div>
@@ -636,8 +636,8 @@ const Attendance = () => {
         </div>
       )}
 
-      <section className="rounded-lg bg-white p-2 dark:bg-[#30343f]">
-        <div className="flex min-w-0 items-center rounded-md border border-[#e5e7eb] bg-white dark:border-[#4a4f5a] dark:bg-[#30343f]">
+      <section className="rounded-lg bg-white dark:bg-[#30343f]">
+        <div className="flex min-w-0 items-center rounded-md bg-white dark:border-[#4a4f5a] dark:bg-[#30343f]">
           <label className="flex h-9 min-w-0 flex-1 items-center gap-2 px-3">
             <Search aria-hidden="true" size={16} className="shrink-0 text-[#9ca3af]" />
             <span className="sr-only">Search attendance records</span>

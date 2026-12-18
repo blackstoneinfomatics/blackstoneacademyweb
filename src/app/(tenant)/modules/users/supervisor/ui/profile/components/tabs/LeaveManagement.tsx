@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  type FormEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ChevronDown,
   ChevronLeft,
@@ -11,6 +17,8 @@ import {
   Search,
   Upload,
 } from "lucide-react";
+import axios from "axios";
+import { AppApiEndpoints } from "@/app/_components/contents/api-endpoints";
 
 type LeaveStatus = "Pending" | "Approved" | "Rejected";
 type LeaveRequest = {
@@ -21,37 +29,45 @@ type LeaveRequest = {
   days: number;
   status: LeaveStatus;
 };
-
-const initialRequests: LeaveRequest[] = [
-  { id: "LV-0239", type: "Casual Leave", from: "12 Nov 2026", to: "12 Nov 2026", days: 1, status: "Pending" },
-  { id: "LV-0238", type: "Personal Reasons", from: "20 Nov 2026", to: "20 Nov 2026", days: 1, status: "Approved" },
-  { id: "LV-0237", type: "Medical Leave", from: "14 Oct 2026", to: "15 Oct 2026", days: 2, status: "Approved" },
-  { id: "LV-0236", type: "Family Emergency", from: "03 Aug 2026", to: "03 Aug 2026", days: 1, status: "Approved" },
-  { id: "LV-0235", type: "Casual Leave", from: "20 Jul 2026", to: "20 Jul 2026", days: 1, status: "Approved" },
-  { id: "LV-0234", type: "Casual Leave", from: "11 Jun 2026", to: "11 Jun 2026", days: 1, status: "Rejected" },
-  { id: "LV-0233", type: "Casual Leave", from: "04 May 2026", to: "04 May 2026", days: 1, status: "Approved" },
-  { id: "LV-0232", type: "Casual Leave", from: "09 Apr 2026", to: "09 Apr 2026", days: 1, status: "Approved" },
-  { id: "LV-0231", type: "Annual Leave", from: "10 Mar 2026", to: "12 Mar 2026", days: 3, status: "Approved" },
-  { id: "LV-0230", type: "Casual Leave", from: "18 Feb 2026", to: "18 Feb 2026", days: 1, status: "Approved" },
-];
-
-const leaveRequests: LeaveRequest[] = Array.from({ length: 50 }, (_, index) => {
-  const sample = initialRequests[index % initialRequests.length];
-  return {
-    ...sample,
-    id: `LV-${String(239 - index).padStart(4, "0")}`,
+type LeaveApiErrorResponse = {
+  message?: string;
+  error?: string | {
+    formErrors?: string[];
+    fieldErrors?: Record<string, string[]>;
   };
-});
+};
+type LeaveSummaryItem = {
+  _id?: string;
+  summaryId?: string;
+  requestId?: string;
+  employeeId?: string;
+  fromDate?: string;
+  toDate?: string;
+  leaveStatus?: string;
+  leaveType?: string;
+  status?: string;
+};
+type LeaveSummaryListResponse = {
+  totalCount?: number;
+  leavesummary?: LeaveSummaryItem[];
+};
+type LeaveCardSummary = {
+  totalApplication?: number | string;
+  pending?: number | string;
+  approved?: number | string;
+  rejected?: number | string;
+};
+type LeaveCardResponse = LeaveCardSummary & {
+  data?: LeaveCardSummary;
+};
 
 const pageSize = 10;
 
-const leaveCards = [
-  { label: "Total Leave", value: "2", color: "text-[#d97706]" },
-  { label: "Leave Taken", value: "1", color: "text-[#ef4444]" },
-  { label: "Remaining Leave Balance", value: "1", color: "text-[#173bba]" },
-];
-
-const leaveTypes = ["Personal Reasons", "Medical Leave", "Other"] as const;
+const leaveTypes = [
+  { value: "CASUAL", label: "Casual Leave" },
+  { value: "SICK", label: "Medical Leave" },
+  { value: "PAID", label: "Paid Leave" },
+] as const;
 
 function getLeaveDays(startDate: string, endDate: string): number {
   if (!startDate || !endDate) {
@@ -70,6 +86,52 @@ function formatFileSize(bytes: number): string {
     : `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
+function formatRequestDate(value: string): string {
+  const dateOnly = value.slice(0, 10);
+  const date = new Date(`${dateOnly}T00:00:00`);
+  return Number.isNaN(date.getTime())
+    ? value
+    : date.toLocaleDateString("en-GB", {
+        day: "2-digit",
+        month: "short",
+        year: "numeric",
+      });
+}
+
+function getLeaveTypeLabel(value?: string): string {
+  const normalizedValue = value?.toUpperCase();
+  return (
+    leaveTypes.find((leaveType) => leaveType.value === normalizedValue)?.label ||
+    value ||
+    "Leave"
+  );
+}
+
+function getLeaveStatusLabel(value?: string): LeaveStatus {
+  switch (value?.toUpperCase()) {
+    case "APPROVED":
+      return "Approved";
+    case "REJECTED":
+      return "Rejected";
+    default:
+      return "Pending";
+  }
+}
+
+function mapLeaveSummary(item: LeaveSummaryItem): LeaveRequest {
+  const from = item.fromDate || "";
+  const to = item.toDate || "";
+
+  return {
+    id: item.requestId || item.summaryId || item._id || "—",
+    type: getLeaveTypeLabel(item.leaveType),
+    from: from ? formatRequestDate(from) : "—",
+    to: to ? formatRequestDate(to) : "—",
+    days: from && to ? getLeaveDays(from.slice(0, 10), to.slice(0, 10)) : 0,
+    status: getLeaveStatusLabel(item.leaveStatus),
+  };
+}
+
 const LeaveManagement = () => {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("All");
@@ -78,15 +140,47 @@ const LeaveManagement = () => {
   const [selectedRequest, setSelectedRequest] = useState<LeaveRequest | null>(null);
   const [isApplyOpen, setIsApplyOpen] = useState(false);
   const [applyError, setApplyError] = useState("");
-  const [selectedLeaveType, setSelectedLeaveType] =
-    useState<(typeof leaveTypes)[number]>("Medical Leave");
-  const [startDate, setStartDate] = useState("2026-10-29");
-  const [endDate, setEndDate] = useState("2026-10-31");
-  const [reason, setReason] = useState(
-    "Minor surgery scheduled at Apollo Hospital, Chennai. Doctor has advised three days of rest. Discharge summary attached.",
-  );
+  const [applyMessage, setApplyMessage] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [leaveRequests, setLeaveRequests] = useState<LeaveRequest[]>([]);
+  const [leaveCard, setLeaveCard] = useState({
+    totalApplication: 0,
+    pending: 0,
+    approved: 0,
+    rejected: 0,
+  });
+  const [leaveCardError, setLeaveCardError] = useState("");
+  const [isLoadingRequests, setIsLoadingRequests] = useState(true);
+  const [requestListError, setRequestListError] = useState("");
+  const [reloadKey, setReloadKey] = useState(0);
+  const [selectedLeaveType, setSelectedLeaveType] = useState<string>("SICK");
+  const [startDate, setStartDate] = useState("");
+  const [endDate, setEndDate] = useState("");
+  const [reason, setReason] = useState("");
   const [attachment, setAttachment] = useState<File | null>(null);
   const actionMenuRef = useRef<HTMLDivElement | null>(null);
+  const leaveCards = [
+    {
+      label: "Total Leave Requests",
+      value: leaveCard.totalApplication,
+      color: "text-[#d97706]",
+    },
+    {
+      label: "Pending",
+      value: leaveCard.pending,
+      color: "text-[#f59e0b]",
+    },
+    {
+      label: "Approved",
+      value: leaveCard.approved,
+      color: "text-[#218838]",
+    },
+    {
+      label: "Rejected",
+      value: leaveCard.rejected,
+      color: "text-[#ef4444]",
+    },
+  ];
 
   const filteredRequests = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -100,7 +194,7 @@ const LeaveManagement = () => {
         statusFilter === "All" || request.status === statusFilter;
       return matchesSearch && matchesStatus;
     });
-  }, [search, statusFilter]);
+  }, [leaveRequests, search, statusFilter]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRequests.length / pageSize));
   const pageRequests = filteredRequests.slice(
@@ -112,6 +206,150 @@ const LeaveManagement = () => {
   useEffect(() => {
     setCurrentPage(1);
   }, [search, statusFilter]);
+
+  useEffect(() => {
+    let isCurrent = true;
+    const controller = new AbortController();
+
+    const loadLeaveSummary = async () => {
+      setIsLoadingRequests(true);
+      setRequestListError("");
+
+      const token = localStorage.getItem("SupervisorAuthToken");
+      const employeeId =
+        localStorage.getItem("SupervisorPortalId") ||
+        localStorage.getItem("SupervisorPortalUserId");
+
+      if (!token || !employeeId) {
+        setRequestListError(
+          !token
+            ? "Your session has expired. Please sign in again."
+            : "Supervisor ID is missing.",
+        );
+        setIsLoadingRequests(false);
+        return;
+      }
+
+      try {
+        const baseUrl = AppApiEndpoints.API_END_POINT.replace(/\/$/, "");
+        const response = await axios.get<LeaveSummaryListResponse>(
+          `${baseUrl}${AppApiEndpoints.LEAVE.LEAVE_SUMMARY_LIST}`,
+          {
+            params: { employeeId },
+            headers: { Authorization: `Bearer ${token}` },
+            signal: controller.signal,
+          },
+        );
+
+        if (!Array.isArray(response.data.leavesummary)) {
+          throw new Error("The leave summary response was invalid.");
+        }
+
+        const supervisorRequests = response.data.leavesummary
+          .filter((item) => item.employeeId === employeeId)
+          .sort(
+            (left, right) =>
+              new Date(right.fromDate || 0).getTime() -
+              new Date(left.fromDate || 0).getTime(),
+          )
+          .map(mapLeaveSummary);
+
+        if (isCurrent) setLeaveRequests(supervisorRequests);
+      } catch (requestError: unknown) {
+        if (!isCurrent || axios.isCancel(requestError)) return;
+
+        const responseData = axios.isAxiosError<LeaveApiErrorResponse>(
+          requestError,
+        )
+          ? requestError.response?.data
+          : undefined;
+        const apiError = responseData?.error;
+        const responseMessage =
+          responseData?.message ||
+          (typeof apiError === "string" ? apiError : undefined);
+
+        setRequestListError(
+          responseMessage ||
+            (requestError instanceof Error
+              ? requestError.message
+              : "Unable to load your leave requests."),
+        );
+      } finally {
+        if (isCurrent) setIsLoadingRequests(false);
+      }
+    };
+
+    void loadLeaveSummary();
+    return () => {
+      isCurrent = false;
+      controller.abort();
+    };
+  }, [reloadKey]);
+
+  useEffect(() => {
+    let isCurrent = true;
+    const controller = new AbortController();
+
+    const loadLeaveCards = async () => {
+      setLeaveCardError("");
+      const token = localStorage.getItem("SupervisorAuthToken");
+      const employeeId =
+        localStorage.getItem("SupervisorPortalId") ||
+        localStorage.getItem("SupervisorPortalUserId");
+
+      if (!token || !employeeId) {
+        setLeaveCardError(
+          !token
+            ? "Your session has expired. Please sign in again."
+            : "Supervisor ID is missing.",
+        );
+        return;
+      }
+
+      try {
+        const baseUrl = AppApiEndpoints.API_END_POINT.replace(/\/$/, "");
+        const response = await axios.get<LeaveCardResponse>(
+          `${baseUrl}${AppApiEndpoints.LEAVE.LEAVE_CARD}`,
+          {
+            params: { employeeId },
+            headers: { Authorization: `Bearer ${token}` },
+            signal: controller.signal,
+          },
+        );
+        const summary = response.data.data || response.data;
+        if (isCurrent) {
+          setLeaveCard({
+            totalApplication: Number(summary.totalApplication) || 0,
+            pending: Number(summary.pending) || 0,
+            approved: Number(summary.approved) || 0,
+            rejected: Number(summary.rejected) || 0,
+          });
+        }
+      } catch (requestError: unknown) {
+        if (!isCurrent || axios.isCancel(requestError)) return;
+
+        const responseData = axios.isAxiosError<LeaveApiErrorResponse>(
+          requestError,
+        )
+          ? requestError.response?.data
+          : undefined;
+        const apiError = responseData?.error;
+        setLeaveCardError(
+          responseData?.message ||
+            (typeof apiError === "string" ? apiError : undefined) ||
+            (requestError instanceof Error
+              ? requestError.message
+              : "Unable to load leave summary cards."),
+        );
+      }
+    };
+
+    void loadLeaveCards();
+    return () => {
+      isCurrent = false;
+      controller.abort();
+    };
+  }, [reloadKey]);
 
   useEffect(() => {
     if (!openActionId) {
@@ -144,8 +382,109 @@ const LeaveManagement = () => {
     setCurrentPage(Math.min(Math.max(1, page), totalPages));
   };
 
+  const handleApplySubmit = async (
+    event: FormEvent<HTMLFormElement>,
+  ) => {
+    event.preventDefault();
+    setApplyError("");
+    setApplyMessage("");
+
+    const token = localStorage.getItem("SupervisorAuthToken");
+    if (!token) {
+      setApplyError("Your session has expired. Please sign in again.");
+      return;
+    }
+
+    const employeeId = localStorage.getItem("SupervisorPortalId");
+    const payload: Record<string, string> = {
+      leaveType: selectedLeaveType,
+      fromDate: `${startDate}T00:00:00.000Z`,
+      toDate: `${endDate}T00:00:00.000Z`,
+      reason: reason.trim(),
+      status: "Active",
+    };
+    if (employeeId) payload.employeeId = employeeId;
+
+    setIsSubmitting(true);
+    try {
+      const requestBody = new FormData();
+      Object.entries(payload).forEach(([key, value]) => {
+        requestBody.append(key, value);
+      });
+      if (attachment) {
+        requestBody.append("attachments", attachment, attachment.name);
+      }
+
+      const response = await axios.post<{
+        message?: string;
+        error?: string | { fieldErrors?: Record<string, string[]> };
+      }>(
+        `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.LEAVE.CREATE}`,
+        requestBody,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        },
+      );
+
+      if (response.data?.error) {
+        const errorMessage =
+          typeof response.data.error === "string"
+            ? response.data.error
+            : Object.values(response.data.error.fieldErrors || {})
+                .flat()
+                .join(" ");
+        throw new Error(errorMessage || "Unable to submit leave request.");
+      }
+
+      setCurrentPage(1);
+      setApplyMessage(
+        response.data.message || "Leave request submitted successfully.",
+      );
+      setIsApplyOpen(false);
+      setReloadKey((key) => key + 1);
+      setStartDate("");
+      setEndDate("");
+      setReason("");
+      setAttachment(null);
+    } catch (requestError: unknown) {
+      let responseMessage: string | undefined;
+      if (axios.isAxiosError<LeaveApiErrorResponse>(requestError)) {
+        const responseData = requestError.response?.data;
+        const apiError = responseData?.error;
+        responseMessage =
+          responseData?.message ||
+          (typeof apiError === "string"
+            ? apiError
+            : apiError
+              ? [
+                  ...(apiError.formErrors || []),
+                  ...Object.values(apiError.fieldErrors || {}).flat(),
+                ].join(" ")
+              : undefined);
+      }
+      setApplyError(
+        responseMessage ||
+          (requestError instanceof Error
+            ? requestError.message
+            : "Unable to submit leave request. Please try again."),
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
   return (
     <div className="space-y-3">
+      {applyMessage && (
+        <p
+          role="status"
+          className="rounded-md bg-[#e8fbf1] px-3 py-2 text-[12px] text-[#218838]"
+        >
+          {applyMessage}
+        </p>
+      )}
       <div className="flex items-center justify-between gap-3">
         <h2 className="text-[16px] font-semibold text-[#101828] dark:text-white">
           Leave Management
@@ -154,6 +493,7 @@ const LeaveManagement = () => {
           type="button"
           onClick={() => {
             setApplyError("");
+            setApplyMessage("");
             setIsApplyOpen(true);
           }}
           className="inline-flex h-8 items-center gap-1.5 rounded-md bg-[#576cbc] px-3 text-[11px] font-medium text-white hover:bg-[#465ba8]"
@@ -163,29 +503,34 @@ const LeaveManagement = () => {
         </button>
       </div>
 
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
         {leaveCards.map((card) => (
           <section
             key={card.label}
-            className="rounded-lg bg-white px-3 py-2.5 dark:bg-[#30343f]"
+            className="rounded-lg bg-white px-3 py-3 dark:bg-[#30343f]"
           >
             <div className="flex items-center justify-between gap-2">
-              <p className="text-[11px] text-[#475467] dark:text-gray-300">
+              <p className="text-[12px] text-[#475467] dark:text-gray-300">
                 {card.label}
               </p>
-              <p className="text-[10px] text-[#667085] dark:text-gray-400">
-                This Month
+              <p className="text-[11px] text-[#667085] dark:text-gray-400">
+                My leave requests
               </p>
             </div>
             <p className={`mt-1 text-[19px] font-semibold leading-6 ${card.color}`}>
-              {card.value}
+              {leaveCardError ? "—" : card.value}
             </p>
           </section>
         ))}
       </div>
+      {leaveCardError && (
+        <p role="alert" className="text-[11px] text-red-600 dark:text-red-400">
+          {leaveCardError}
+        </p>
+      )}
 
-      <section className="rounded-lg bg-white p-2 dark:bg-[#30343f]">
-        <div className="flex min-w-0 items-center rounded-md border border-[#e5e7eb] bg-white dark:border-[#4a4f5a] dark:bg-[#30343f]">
+      <section className="rounded-lg bg-white dark:bg-[#30343f]">
+        <div className="flex min-w-0 items-center rounded-md bg-white dark:border-[#4a4f5a] dark:bg-[#30343f]">
           <label className="flex h-9 min-w-0 flex-1 items-center gap-2 px-3">
             <Search aria-hidden="true" size={16} className="shrink-0 text-[#9ca3af]" />
             <span className="sr-only">Search leave requests</span>
@@ -238,7 +583,27 @@ const LeaveManagement = () => {
               </tr>
             </thead>
             <tbody>
-              {pageRequests.length ? (
+              {isLoadingRequests ? (
+                <tr>
+                  <td
+                    colSpan={7}
+                    className="p-8 text-center text-[12px] text-gray-500 dark:text-gray-400"
+                    role="status"
+                  >
+                    Loading your leave summary...
+                  </td>
+                </tr>
+              ) : requestListError ? (
+                <tr>
+                  <td
+                    colSpan={7}
+                    className="p-8 text-center text-[12px] text-red-600 dark:text-red-400"
+                    role="alert"
+                  >
+                    {requestListError}
+                  </td>
+                </tr>
+              ) : pageRequests.length ? (
                 pageRequests.map((request, index) => (
                   <tr
                     key={request.id}
@@ -404,28 +769,22 @@ const LeaveManagement = () => {
             >
               Apply for Leave
             </h2>
-            <form
-              className="mt-4"
-              onSubmit={(event) => {
-                event.preventDefault();
-                setApplyError("Leave request submission is not connected yet.");
-              }}
-            >
+            <form className="mt-4" onSubmit={handleApplySubmit}>
               <div className="rounded-xl border border-[#e5e7eb] p-3 dark:border-[#4a4f5a]">
                 <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
                   {leaveTypes.map((leaveType) => (
                     <button
-                      key={leaveType}
+                      key={leaveType.value}
                       type="button"
-                      aria-pressed={selectedLeaveType === leaveType}
-                      onClick={() => setSelectedLeaveType(leaveType)}
+                      aria-pressed={selectedLeaveType === leaveType.value}
+                      onClick={() => setSelectedLeaveType(leaveType.value)}
                       className={`h-9 rounded-full border text-[12px] font-medium transition-colors ${
-                        selectedLeaveType === leaveType
+                        selectedLeaveType === leaveType.value
                           ? "border-[#596fc0] bg-[#596fc0] text-white"
                           : "border-[#e1e5ee] bg-white text-[#475467] hover:bg-[#f8f9fc] dark:border-[#5b606b] dark:bg-[#30343f] dark:text-gray-300"
                       }`}
                     >
-                      {leaveType}
+                      {leaveType.label}
                     </button>
                   ))}
                 </div>
@@ -532,9 +891,10 @@ const LeaveManagement = () => {
               <div className="mt-4 flex justify-end">
                 <button
                   type="submit"
-                  className="rounded-md bg-[#596fc0] px-6 py-2 text-[12px] font-semibold text-white hover:bg-[#465ba8]"
+                  disabled={isSubmitting}
+                  className="rounded-md bg-[#596fc0] px-6 py-2 text-[12px] font-semibold text-white hover:bg-[#465ba8] disabled:cursor-wait disabled:opacity-60"
                 >
-                  Submit
+                  {isSubmitting ? "Submitting..." : "Submit"}
                 </button>
               </div>
             </form>
