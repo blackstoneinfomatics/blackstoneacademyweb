@@ -96,6 +96,7 @@ export const AppApiEndpoints = {
   },
 
   SUPERVISOR_ATTENDANCE: {
+    RECORD: "/tenant/supervisor-attendance",
     GET_MY_HISTORY: "/tenant/supervisor-attendance/role",
     GET_MONTHLY_SUMMARY: "/tenant/supervisor-attendance/role/monthly-summary",
     GET_BY_ID: (id: string) =>

@@ -67,9 +67,76 @@ type NotificationType = {
   isRead: boolean;
 };
 
+type SupervisorAttendanceSession = {
+  checkInTime?: string | null;
+  checkInTimeLocal?: string | null;
+  checkOutTime?: string | null;
+  checkOutTimeLocal?: string | null;
+};
+
+type SupervisorAttendanceRecord = {
+  attendanceDate?: string;
+  createdAt?: string;
+  checkInTime?: string | null;
+  checkOutTime?: string | null;
+  sessions?: SupervisorAttendanceSession[];
+};
+
+type SupervisorAttendanceHistoryResponse = {
+  success: boolean;
+  message?: string;
+  data: SupervisorAttendanceRecord[];
+};
+
 const isSuperAdminNotification = (notification: NotificationType) =>
   notification.senderName?.toLowerCase().replace(/[^a-z0-9]/g, "") ===
   "superadmin";
+
+function getLocalDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
+function getAttendanceDateKey(record: SupervisorAttendanceRecord): string {
+  const value = record.attendanceDate || record.createdAt;
+  if (!value) return "";
+  if (/^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10);
+
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : getLocalDateKey(date);
+}
+
+function formatAttendanceActionTime(value?: string | null): string {
+  const timeValue = value?.trim();
+  if (!timeValue) return "";
+
+  const timeOnly = timeValue.match(
+    /^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i
+  );
+  const parsedHour = timeOnly ? Number(timeOnly[1]) : 0;
+  const hour = timeOnly
+    ? timeOnly[3]
+      ? (parsedHour % 12) + (timeOnly[3].toUpperCase() === "PM" ? 12 : 0)
+      : parsedHour
+    : 0;
+  const date = timeOnly
+    ? new Date(
+        2000,
+        0,
+        1,
+        hour,
+        Number(timeOnly[2])
+      )
+    : new Date(timeValue);
+  if (Number.isNaN(date.getTime())) return timeValue;
+  return date.toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
 
 export default function SupervisorHeader({
   currentSection,
@@ -268,8 +335,98 @@ const fetchNotifications = async (token: string) => {
   const [attendanceStatus, setAttendanceStatus] = useState<
     "checked-in" | "checked-out"
   >("checked-out");
+  const [attendanceStatusLoaded, setAttendanceStatusLoaded] = useState(false);
   const [attendanceActionTime, setAttendanceActionTime] = useState("");
+  const [attendanceSubmitting, setAttendanceSubmitting] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    let isCurrent = true;
+
+    const loadAttendanceStatus = async () => {
+      const token = localStorage.getItem("SupervisorAuthToken");
+      if (!token) {
+        setAttendanceStatusLoaded(true);
+        return;
+      }
+
+      try {
+        const response =
+          await axios.get<SupervisorAttendanceHistoryResponse>(
+            `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.SUPERVISOR_ATTENDANCE.GET_MY_HISTORY}`,
+            {
+              headers: {
+                Authorization: `Bearer ${token}`,
+                "Content-Type": "application/json",
+              },
+            }
+          );
+        if (!response.data.success || !Array.isArray(response.data.data)) {
+          throw new Error(
+            response.data.message || "Unable to load attendance status."
+          );
+        }
+
+        const todayKey = getLocalDateKey(new Date());
+        const todayRecords = response.data.data
+          .filter((record) => getAttendanceDateKey(record) === todayKey)
+          .sort((left, right) => {
+            const leftDate = new Date(
+              left.attendanceDate || left.createdAt || 0
+            ).getTime();
+            const rightDate = new Date(
+              right.attendanceDate || right.createdAt || 0
+            ).getTime();
+            return rightDate - leftDate;
+          });
+        const latestRecord = todayRecords[0];
+
+        if (latestRecord) {
+          const latestSession =
+            latestRecord.sessions?.[latestRecord.sessions.length - 1];
+          const checkInTime = latestSession
+            ? latestSession.checkInTimeLocal || latestSession.checkInTime
+            : latestRecord.checkInTime;
+          const checkOutTime = latestSession
+            ? latestSession.checkOutTimeLocal || latestSession.checkOutTime
+            : latestRecord.checkOutTime;
+          const isCheckedIn = Boolean(checkInTime && !checkOutTime);
+
+          if (isCurrent) {
+            setAttendanceStatus(isCheckedIn ? "checked-in" : "checked-out");
+            setAttendanceActionTime(
+              formatAttendanceActionTime(
+                (isCheckedIn ? checkInTime : checkOutTime) || ""
+              )
+            );
+          }
+        } else if (isCurrent) {
+          setAttendanceStatus("checked-out");
+          setAttendanceActionTime("");
+        }
+      } catch (requestError: unknown) {
+        if (isCurrent) {
+          const message = axios.isAxiosError<{
+            message?: string;
+            error?: string;
+          }>(requestError)
+            ? requestError.response?.data?.message ||
+              requestError.response?.data?.error
+            : requestError instanceof Error
+              ? requestError.message
+              : undefined;
+          toast.error(message || "Unable to load attendance status.");
+        }
+      } finally {
+        if (isCurrent) setAttendanceStatusLoaded(true);
+      }
+    };
+
+    void loadAttendanceStatus();
+    return () => {
+      isCurrent = false;
+    };
+  }, []);
 
   useEffect(() => {
     setLoginTime(
@@ -295,15 +452,73 @@ const fetchNotifications = async (token: string) => {
     router.push("/modules/users/supervisor/ui/login");
   };
 
-  const handleAttendanceToggle = (status: "checked-in" | "checked-out") => {
-    if (status === attendanceStatus) return;
-    setAttendanceStatus(status);
-    setAttendanceActionTime(
-      new Date().toLocaleTimeString([], {
-        hour: "numeric",
-        minute: "2-digit",
-      })
-    );
+  const handleAttendanceToggle = async (
+    status: "checked-in" | "checked-out"
+  ) => {
+    if (
+      status === attendanceStatus ||
+      attendanceSubmitting ||
+      !attendanceStatusLoaded
+    ) {
+      return;
+    }
+
+    const token = localStorage.getItem("SupervisorAuthToken");
+    if (!token) {
+      toast.error(AppValidationMessages.AUTH.TOKEN_REQUIRED);
+      return;
+    }
+
+    setAttendanceSubmitting(true);
+    try {
+      const response = await axios.post<{
+        success?: boolean;
+        message?: string;
+        error?: string;
+      }>(
+        `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.SUPERVISOR_ATTENDANCE.RECORD}`,
+        { action: status === "checked-in" ? "CHECK_IN" : "CHECK_OUT" },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+        }
+      );
+      if (response.data?.success === false) {
+        toast.error(
+          response.data.message ||
+            response.data.error ||
+            "The attendance action was rejected."
+        );
+        return;
+      }
+
+      setAttendanceStatus(status);
+      setAttendanceActionTime(
+        new Date().toLocaleTimeString([], {
+          hour: "numeric",
+          minute: "2-digit",
+        })
+      );
+      toast.success(status === "checked-in" ? "Checked in successfully." : "Checked out successfully.");
+    } catch (requestError: unknown) {
+      const responseMessage = axios.isAxiosError<{
+        message?: string;
+        error?: string;
+      }>(requestError)
+        ? requestError.response?.data?.message ||
+          requestError.response?.data?.error
+        : undefined;
+      toast.error(
+        responseMessage ||
+          (axios.isAxiosError(requestError) && !requestError.response
+            ? "Unable to reach the attendance service."
+            : "Unable to record attendance. Please try again.")
+      );
+    } finally {
+      setAttendanceSubmitting(false);
+    }
   };
 
   // Load on component mount
@@ -538,9 +753,10 @@ const fetchNotifications = async (token: string) => {
                   />
                   <button
                     type="button"
+                    disabled={attendanceSubmitting || !attendanceStatusLoaded}
                     aria-pressed={attendanceStatus === "checked-in"}
                     onClick={() => handleAttendanceToggle("checked-in")}
-                    className={`relative z-10 flex-1 rounded-full px-3 py-2 text-sm font-medium transition-colors duration-300 ${
+                    className={`relative z-10 flex-1 rounded-full px-3 py-2 text-sm font-medium transition-colors duration-300 disabled:cursor-wait disabled:opacity-60 ${
                       attendanceStatus === "checked-in"
                         ? "text-white"
                         : "text-[#586FC0] dark:text-[#C1CCFF]"
@@ -550,9 +766,10 @@ const fetchNotifications = async (token: string) => {
                   </button>
                   <button
                     type="button"
+                    disabled={attendanceSubmitting || !attendanceStatusLoaded}
                     aria-pressed={attendanceStatus === "checked-out"}
                     onClick={() => handleAttendanceToggle("checked-out")}
-                    className={`relative z-10 flex-1 rounded-full px-3 py-2 text-sm font-medium transition-colors duration-300 ${
+                    className={`relative z-10 flex-1 rounded-full px-3 py-2 text-sm font-medium transition-colors duration-300 disabled:cursor-wait disabled:opacity-60 ${
                       attendanceStatus === "checked-out"
                         ? "text-white"
                         : "text-[#586FC0] dark:text-[#C1CCFF]"

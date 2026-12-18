@@ -119,8 +119,8 @@ const SalaryPayments = () => {
   };
 
   return (
-    <section className="rounded-lg bg-white p-3 dark:bg-[#30343f]">
-      <div className="flex min-w-0 items-center rounded-md border border-[#e5e7eb] bg-white dark:border-[#4a4f5a] dark:bg-[#30343f]">
+    <section className="rounded-lg bg-white dark:bg-[#30343f]">
+      <div className="flex min-w-0 items-center rounded-md bg-white dark:border-[#4a4f5a] dark:bg-[#30343f]">
         <label className="flex h-9 min-w-0 flex-1 items-center gap-2 px-3">
           <Search
             aria-hidden="true"
