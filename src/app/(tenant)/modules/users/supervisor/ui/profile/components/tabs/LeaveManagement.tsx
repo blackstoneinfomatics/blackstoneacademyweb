@@ -2,6 +2,7 @@
 
 import {
   type FormEvent,
+  type MouseEvent as ReactMouseEvent,
   useEffect,
   useMemo,
   useRef,
@@ -19,11 +20,13 @@ import {
   X,
 } from "lucide-react";
 import axios from "axios";
+import { createPortal } from "react-dom";
 import { AppApiEndpoints } from "@/app/_components/contents/api-endpoints";
 
-type LeaveStatus = "Pending" | "Approved" | "Rejected";
+type LeaveStatus = "Pending" | "Approved" | "Rejected" | "Cancelled";
 type LeaveRequest = {
   id: string;
+  updateId?: string;
   type: string;
   typeValue: string;
   fromDate: string;
@@ -31,7 +34,16 @@ type LeaveRequest = {
   from: string;
   to: string;
   days: number;
+  duration: string;
+  reason: string;
   status: LeaveStatus;
+  submittedTo: string;
+  approvedBy: string;
+  approvedDate: string;
+  rejectedBy: string;
+  rejectedDate: string;
+  affectedMeetings?: number;
+  affectedInterviews?: number;
 };
 type LeaveFilters = {
   fromDate: string;
@@ -56,6 +68,20 @@ type LeaveSummaryItem = {
   leaveStatus?: string;
   leaveType?: string;
   status?: string;
+  reason?: string;
+  approvedName?: string;
+  approvedBy?: string;
+  approvedDate?: string;
+  rejectedName?: string;
+  rejectedBy?: string;
+  rejectedDate?: string;
+  submittedTo?: string;
+  updatedDate?: string;
+  leaveDuration?: string;
+  duration?: string;
+  approvedDays?: number | string;
+  affectedMeetings?: number;
+  affectedInterviews?: number;
 };
 type LeaveSummaryListResponse = {
   totalCount?: number;
@@ -129,7 +155,11 @@ function getLeaveStatusLabel(value?: string): LeaveStatus {
     case "APPROVED":
       return "Approved";
     case "REJECTED":
+    case "REJECT":
       return "Rejected";
+    case "CANCELLED":
+    case "CANCELED":
+      return "Cancelled";
     default:
       return "Pending";
   }
@@ -138,17 +168,37 @@ function getLeaveStatusLabel(value?: string): LeaveStatus {
 function mapLeaveSummary(item: LeaveSummaryItem): LeaveRequest {
   const from = item.fromDate || "";
   const to = item.toDate || "";
+  const days = from && to ? getLeaveDays(from.slice(0, 10), to.slice(0, 10)) : 0;
+  const status = getLeaveStatusLabel(item.leaveStatus || item.status);
 
   return {
     id: item.requestId || item.summaryId || item._id || "—",
+    updateId: item._id || item.summaryId || item.requestId,
     type: getLeaveTypeLabel(item.leaveType),
     typeValue: item.leaveType?.toUpperCase() || "",
     fromDate: from.slice(0, 10),
     toDate: to.slice(0, 10),
     from: from ? formatRequestDate(from) : "—",
     to: to ? formatRequestDate(to) : "—",
-    days: from && to ? getLeaveDays(from.slice(0, 10), to.slice(0, 10)) : 0,
-    status: getLeaveStatusLabel(item.leaveStatus),
+    days,
+    duration:
+      item.duration ||
+      item.leaveDuration ||
+      (days === 0 ? "—" : days === 1 ? "Full Day" : `${days} Days`),
+    reason: item.reason || "—",
+    status,
+    submittedTo: item.submittedTo || "Admin",
+    approvedBy: item.approvedName || item.approvedBy || "",
+    approvedDate: item.approvedDate || item.updatedDate || "",
+    rejectedBy:
+      item.rejectedName ||
+      item.rejectedBy ||
+      item.approvedName ||
+      item.approvedBy ||
+      "",
+    rejectedDate: item.rejectedDate || item.updatedDate || "",
+    affectedMeetings: item.affectedMeetings,
+    affectedInterviews: item.affectedInterviews,
   };
 }
 
@@ -163,7 +213,15 @@ const LeaveManagement = () => {
   );
   const [currentPage, setCurrentPage] = useState(1);
   const [openActionId, setOpenActionId] = useState("");
+  const [actionMenuPosition, setActionMenuPosition] = useState<{
+    top: number;
+    left: number;
+  } | null>(null);
   const [selectedRequest, setSelectedRequest] = useState<LeaveRequest | null>(null);
+  const [requestToCancel, setRequestToCancel] = useState<LeaveRequest | null>(null);
+  const [isCancelling, setIsCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState("");
+  const [cancelReason, setCancelReason] = useState("");
   const [isApplyOpen, setIsApplyOpen] = useState(false);
   const [applyError, setApplyError] = useState("");
   const [applyMessage, setApplyMessage] = useState("");
@@ -434,24 +492,153 @@ const LeaveManagement = () => {
         !actionMenuRef.current?.contains(event.target)
       ) {
         setOpenActionId("");
+        setActionMenuPosition(null);
       }
     };
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
         setOpenActionId("");
+        setActionMenuPosition(null);
       }
+    };
+    const closeOnScroll = () => {
+      setOpenActionId("");
+      setActionMenuPosition(null);
     };
 
     document.addEventListener("pointerdown", closeOnOutsideClick);
     document.addEventListener("keydown", closeOnEscape);
+    window.addEventListener("scroll", closeOnScroll, true);
     return () => {
       document.removeEventListener("pointerdown", closeOnOutsideClick);
       document.removeEventListener("keydown", closeOnEscape);
+      window.removeEventListener("scroll", closeOnScroll, true);
     };
   }, [openActionId]);
 
+  const toggleActionMenu = (
+    event: ReactMouseEvent<HTMLButtonElement>,
+    request: LeaveRequest,
+  ) => {
+    if (openActionId === request.id) {
+      setOpenActionId("");
+      setActionMenuPosition(null);
+      return;
+    }
+
+    const triggerRect = event.currentTarget.getBoundingClientRect();
+    const tableRect = event.currentTarget
+      .closest(".overflow-x-auto")
+      ?.getBoundingClientRect();
+    const menuWidth = 144;
+    const menuHeight = request.status === "Pending" ? 80 : 44;
+    const viewportBottom = Math.min(
+      tableRect?.bottom ?? window.innerHeight,
+      window.innerHeight,
+    );
+    const openAbove =
+      triggerRect.bottom + menuHeight + 8 > viewportBottom &&
+      triggerRect.top > menuHeight + 8;
+    const top = openAbove
+      ? triggerRect.top - menuHeight - 4
+      : Math.min(
+          triggerRect.bottom + 4,
+          window.innerHeight - menuHeight - 8,
+        );
+    const left = Math.max(
+      8,
+      Math.min(
+        triggerRect.right - menuWidth,
+        window.innerWidth - menuWidth - 8,
+      ),
+    );
+
+    setActionMenuPosition({ top, left });
+    setOpenActionId(request.id);
+  };
+
   const setPage = (page: number) => {
     setCurrentPage(Math.min(Math.max(1, page), totalPages));
+  };
+
+  const handleCancelRequest = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!requestToCancel) return;
+    setCancelError("");
+
+    if (!cancelReason.trim()) {
+      setCancelError("Please enter a cancellation reason.");
+      return;
+    }
+    if (requestToCancel.status !== "Pending") {
+      setCancelError("Only pending leave requests can be cancelled.");
+      return;
+    }
+    if (!requestToCancel.updateId) {
+      setCancelError("This leave request cannot be cancelled because its ID is missing.");
+      return;
+    }
+
+    const token = localStorage.getItem("SupervisorAuthToken");
+    if (!token) {
+      setCancelError("Your session has expired. Please sign in again.");
+      return;
+    }
+
+    setIsCancelling(true);
+    try {
+      const response = await axios.put<LeaveApiErrorResponse>(
+        `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.LEAVE.UPDATE}/${encodeURIComponent(requestToCancel.updateId)}`,
+        {
+          leaveStatus: "CANCELLED",
+          cancellationReason: cancelReason.trim(),
+        },
+        { headers: { Authorization: `Bearer ${token}` } },
+      );
+      if (response.data?.error) {
+        const apiError = response.data.error;
+        const message =
+          typeof apiError === "string"
+            ? apiError
+            : [
+                ...(apiError.formErrors || []),
+                ...Object.values(apiError.fieldErrors || {}).flat(),
+              ].join(" ");
+        throw new Error(message || "Unable to cancel this leave request.");
+      }
+
+      setRequestToCancel(null);
+      setCancelReason("");
+      setApplyMessage(
+        response.data?.message || "Leave request cancelled successfully.",
+      );
+      setReloadKey((key) => key + 1);
+    } catch (requestError: unknown) {
+      const responseData = axios.isAxiosError<LeaveApiErrorResponse>(
+        requestError,
+      )
+        ? requestError.response?.data
+        : undefined;
+      const apiError = responseData?.error;
+      const apiErrorMessage =
+        typeof apiError === "string"
+          ? apiError
+          : apiError
+            ? [
+                ...(apiError.formErrors || []),
+                ...Object.values(apiError.fieldErrors || {}).flat(),
+              ].join(" ")
+            : undefined;
+      setCancelError(
+        responseData?.message ||
+          apiErrorMessage ||
+          (requestError instanceof Error
+            ? requestError.message
+            : "Unable to cancel this leave request."),
+      );
+    } finally {
+      setIsCancelling(false);
+    }
   };
 
   const handleApplySubmit = async (
@@ -700,7 +887,9 @@ const LeaveManagement = () => {
                             ? "bg-[#e8fbf1] text-[#218838] dark:bg-green-500/10 dark:text-green-400"
                             : request.status === "Pending"
                               ? "bg-[#fff4e5] text-[#d97706] dark:bg-amber-500/10 dark:text-amber-400"
-                              : "bg-[#fce9e9] text-[#ef2929] dark:bg-red-500/10 dark:text-red-400"
+                                : request.status === "Rejected"
+                                  ? "bg-[#fce9e9] text-[#ef2929] dark:bg-red-500/10 dark:text-red-400"
+                                  : "bg-[#e8f0f3] text-[#577c8a] dark:bg-[#273b42] dark:text-[#a7c7d2]"
                         }`}
                       >
                         {request.status}
@@ -712,32 +901,51 @@ const LeaveManagement = () => {
                           type="button"
                           aria-label={`Actions for leave request ${request.id}`}
                           aria-expanded={openActionId === request.id}
-                          onClick={() =>
-                            setOpenActionId((current) =>
-                              current === request.id ? "" : request.id,
-                            )
-                          }
+                          onClick={(event) => toggleActionMenu(event, request)}
                           className="inline-flex h-7 w-7 items-center justify-center rounded text-[#626870] hover:bg-[#e6e9ef] dark:text-gray-300 dark:hover:bg-[#454a57]"
                         >
                           <MoreVertical aria-hidden="true" size={15} />
                         </button>
-                        {openActionId === request.id && (
-                          <div
-                            ref={actionMenuRef}
-                            className="absolute right-0 z-20 mt-1 min-w-[120px] rounded-md border border-[#e1e5ee] bg-white py-1 text-left shadow-lg dark:border-[#4a4f5a] dark:bg-[#30343f]"
-                          >
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setSelectedRequest(request);
-                                setOpenActionId("");
+                        {openActionId === request.id &&
+                          actionMenuPosition &&
+                          createPortal(
+                            <div
+                              ref={actionMenuRef}
+                              style={{
+                                top: actionMenuPosition.top,
+                                left: actionMenuPosition.left,
                               }}
-                              className="w-full px-3 py-2 text-left text-[11px] text-[#17223e] hover:bg-[#f0f3f8] dark:text-gray-200 dark:hover:bg-[#3d424d]"
+                              className="fixed z-[110] min-w-[144px] rounded-md border border-[#e1e5ee] bg-white py-1 text-left shadow-lg dark:border-[#4a4f5a] dark:bg-[#30343f]"
                             >
-                              View Details
-                            </button>
-                          </div>
-                        )}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setSelectedRequest(request);
+                                  setOpenActionId("");
+                                  setActionMenuPosition(null);
+                                }}
+                                className="w-full px-3 py-2 text-left text-[11px] text-[#17223e] hover:bg-[#f0f3f8] dark:text-gray-200 dark:hover:bg-[#3d424d]"
+                              >
+                                View Details
+                              </button>
+                              {request.status === "Pending" && (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setRequestToCancel(request);
+                                    setCancelError("");
+                                    setCancelReason("");
+                                    setOpenActionId("");
+                                    setActionMenuPosition(null);
+                                  }}
+                                  className="w-full border-t border-[#e1e5ee] px-3 py-2 text-left text-[11px] text-red-600 hover:bg-[#fef2f2] dark:border-[#4a4f5a] dark:text-red-400 dark:hover:bg-[#493438]"
+                                >
+                                  Cancel Request
+                                </button>
+                              )}
+                            </div>,
+                            document.body,
+                          )}
                       </div>
                     </td>
                   </tr>
@@ -871,6 +1079,7 @@ const LeaveManagement = () => {
                 <option value="Pending">Pending</option>
                 <option value="Approved">Approved</option>
                 <option value="Rejected">Rejected</option>
+                <option value="Cancelled">Cancelled</option>
               </select>
               <div className="flex justify-end gap-3">
                 <button
@@ -1117,38 +1326,310 @@ const LeaveManagement = () => {
             role="dialog"
             aria-modal="true"
             aria-labelledby="leave-details-title"
-            className="w-full max-w-sm rounded-lg bg-white p-5 shadow-xl dark:bg-[#30343f]"
+            className="w-full max-w-[560px] rounded-lg bg-white p-3 shadow-xl dark:bg-[#30343f] sm:p-4"
           >
-            <h2
-              id="leave-details-title"
-              className="text-sm font-semibold text-[#010e30] dark:text-white"
-            >
-              Leave Request Details
-            </h2>
-            <dl className="mt-4 space-y-3 text-[12px]">
-              {[
-                ["Request ID", selectedRequest.id],
-                ["Leave Type", selectedRequest.type],
-                ["From", selectedRequest.from],
-                ["To", selectedRequest.to],
-                ["Days", String(selectedRequest.days)],
-                ["Status", selectedRequest.status],
-              ].map(([label, value]) => (
-                <div key={label} className="flex justify-between gap-4">
-                  <dt className="text-gray-500 dark:text-gray-400">{label}</dt>
-                  <dd className="text-right text-[#17223e] dark:text-gray-200">
-                    {value}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-            <button
-              type="button"
-              onClick={() => setSelectedRequest(null)}
-              className="mt-5 w-full rounded-md bg-[#49658d] px-3 py-2 text-[12px] font-medium text-white hover:bg-[#3c577d]"
-            >
-              Close
-            </button>
+            <header className="flex items-center justify-between gap-3">
+              <h2
+                id="leave-details-title"
+                className="text-sm font-semibold text-[#101828] dark:text-white"
+              >
+                Leave Request Details
+              </h2>
+              <button
+                type="button"
+                aria-label="Close leave request details"
+                onClick={() => setSelectedRequest(null)}
+                className="rounded-full text-[#98a2b3] hover:text-[#475467] dark:hover:text-white"
+              >
+                <X aria-hidden="true" size={18} />
+              </button>
+            </header>
+
+            <div className="mt-3 space-y-3 text-[11px]">
+              <section className="rounded-md border border-[#eceef2] p-2.5 dark:border-[#4a4f5a]">
+                <h3 className="mb-2 font-semibold text-[#101828] dark:text-white">
+                  Leave Information
+                </h3>
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
+                  <div>
+                    <dt className="text-[#667085] dark:text-gray-400">Leave Type</dt>
+                    <dd className="mt-0.5 text-[#17223e] dark:text-gray-200">
+                      {selectedRequest.type}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[#667085] dark:text-gray-400">Leave Duration</dt>
+                    <dd className="mt-0.5 text-[#17223e] dark:text-gray-200">
+                      {selectedRequest.duration}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[#667085] dark:text-gray-400">From Date</dt>
+                    <dd className="mt-0.5 text-[#17223e] dark:text-gray-200">
+                      {selectedRequest.from}
+                    </dd>
+                  </div>
+                  <div>
+                    <dt className="text-[#667085] dark:text-gray-400">To Date</dt>
+                    <dd className="mt-0.5 text-[#17223e] dark:text-gray-200">
+                      {selectedRequest.to}
+                    </dd>
+                  </div>
+                  <div className="col-span-2">
+                    <dt className="text-[#667085] dark:text-gray-400">
+                      Reason for Leave
+                    </dt>
+                    <dd className="mt-0.5 break-words text-[#17223e] dark:text-gray-200">
+                      {selectedRequest.reason}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+
+              <section className="rounded-md border border-[#eceef2] p-2.5 dark:border-[#4a4f5a]">
+                <h3 className="mb-2 font-semibold text-[#101828] dark:text-white">
+                  Affected Activities
+                </h3>
+                <dl className="space-y-1.5">
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-[#17223e] dark:text-gray-200">
+                      Affected Meetings
+                    </dt>
+                    <dd className="text-right text-[#17223e] dark:text-gray-200">
+                      {selectedRequest.affectedMeetings === undefined
+                        ? "—"
+                        : `${selectedRequest.affectedMeetings} ${
+                            selectedRequest.affectedMeetings === 1
+                              ? "Meeting"
+                              : "Meetings"
+                          }`}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-[#17223e] dark:text-gray-200">
+                      Teacher Interviews
+                    </dt>
+                    <dd className="text-right text-[#17223e] dark:text-gray-200">
+                      {selectedRequest.affectedInterviews === undefined
+                        ? "—"
+                        : `${selectedRequest.affectedInterviews} ${
+                            selectedRequest.affectedInterviews === 1
+                              ? "Interview"
+                              : "Interviews"
+                          }`}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+
+              <section className="rounded-md border border-[#eceef2] p-2.5 dark:border-[#4a4f5a]">
+                <h3 className="mb-2 font-semibold text-[#101828] dark:text-white">
+                  Approval Information
+                </h3>
+                <dl className="space-y-1.5">
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-[#17223e] dark:text-gray-200">
+                      Request Status
+                    </dt>
+                    <dd
+                      className={`text-right font-medium ${
+                        selectedRequest.status === "Approved"
+                          ? "text-[#218838]"
+                          : selectedRequest.status === "Pending"
+                            ? "text-[#d97706]"
+                            : selectedRequest.status === "Rejected"
+                              ? "text-[#ef2929]"
+                              : "text-[#577c8a]"
+                      }`}
+                    >
+                      {selectedRequest.status}
+                    </dd>
+                  </div>
+                  {selectedRequest.status === "Pending" && (
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-[#17223e] dark:text-gray-200">
+                        Submitted To
+                      </dt>
+                      <dd className="text-right text-[#17223e] dark:text-gray-200">
+                        {selectedRequest.submittedTo}
+                      </dd>
+                    </div>
+                  )}
+                  {selectedRequest.status === "Approved" && (
+                    <>
+                      <div className="flex justify-between gap-4">
+                        <dt className="text-[#17223e] dark:text-gray-200">
+                          Approved By
+                        </dt>
+                        <dd className="text-right text-[#17223e] dark:text-gray-200">
+                          {selectedRequest.approvedBy || "—"}
+                        </dd>
+                      </div>
+                      <div className="flex justify-between gap-4">
+                        <dt className="text-[#17223e] dark:text-gray-200">
+                          Approved Date
+                        </dt>
+                        <dd className="text-right text-[#17223e] dark:text-gray-200">
+                          {selectedRequest.approvedDate
+                            ? formatRequestDate(selectedRequest.approvedDate)
+                            : "—"}
+                        </dd>
+                      </div>
+                    </>
+                  )}
+                  {selectedRequest.status === "Rejected" && (
+                    <>
+                      <div className="flex justify-between gap-4">
+                        <dt className="text-[#17223e] dark:text-gray-200">
+                          Rejected By
+                        </dt>
+                        <dd className="text-right text-[#17223e] dark:text-gray-200">
+                          {selectedRequest.rejectedBy || "—"}
+                        </dd>
+                      </div>
+                      <div className="flex justify-between gap-4">
+                        <dt className="text-[#17223e] dark:text-gray-200">
+                          Rejected Date
+                        </dt>
+                        <dd className="text-right text-[#17223e] dark:text-gray-200">
+                          {selectedRequest.rejectedDate
+                            ? formatRequestDate(selectedRequest.rejectedDate)
+                            : "—"}
+                        </dd>
+                      </div>
+                    </>
+                  )}
+                </dl>
+              </section>
+            </div>
+          </section>
+        </div>
+      )}
+
+      {requestToCancel && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget && !isCancelling) {
+              setRequestToCancel(null);
+              setCancelError("");
+              setCancelReason("");
+            }
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="cancel-leave-title"
+            className="w-full max-w-[560px] rounded-lg bg-white p-3 shadow-xl dark:bg-[#30343f] sm:p-4"
+          >
+            <header className="flex items-center justify-between gap-3">
+              <h2
+                id="cancel-leave-title"
+                className="text-sm font-semibold text-[#101828] dark:text-white"
+              >
+                Cancel Leave Request
+              </h2>
+              <button
+                type="button"
+                aria-label="Close cancel leave request form"
+                disabled={isCancelling}
+                onClick={() => {
+                  setRequestToCancel(null);
+                  setCancelError("");
+                  setCancelReason("");
+                }}
+                className="rounded-full text-[#98a2b3] hover:text-[#475467] disabled:opacity-50 dark:hover:text-white"
+              >
+                <X aria-hidden="true" size={18} />
+              </button>
+            </header>
+            <form className="mt-3" onSubmit={handleCancelRequest}>
+              <section className="rounded-md border border-[#eceef2] p-2.5 dark:border-[#4a4f5a]">
+                <p className="text-[11px] leading-5 text-[#17223e] dark:text-gray-200">
+                  Are you sure you want to cancel this leave request? This
+                  action cannot be undone.
+                </p>
+                <dl className="mt-2 space-y-1.5 text-[10px]">
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-[#475467] dark:text-gray-400">
+                      Leave Type
+                    </dt>
+                    <dd className="text-right text-[#17223e] dark:text-gray-200">
+                      {requestToCancel.type}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-[#475467] dark:text-gray-400">
+                      Leave Date
+                    </dt>
+                    <dd className="text-right text-[#17223e] dark:text-gray-200">
+                      {requestToCancel.from === requestToCancel.to
+                        ? requestToCancel.from
+                        : `${requestToCancel.from} - ${requestToCancel.to}`}
+                    </dd>
+                  </div>
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-[#475467] dark:text-gray-400">
+                      Leave Duration
+                    </dt>
+                    <dd className="text-right text-[#17223e] dark:text-gray-200">
+                      {requestToCancel.duration}
+                    </dd>
+                  </div>
+                </dl>
+              </section>
+
+              <label
+                htmlFor="leave-cancellation-reason"
+                className="mt-3 block rounded-md border border-[#eceef2] p-2.5 text-[11px] font-medium text-[#475467] dark:border-[#4a4f5a] dark:text-gray-300"
+              >
+                Cancellation Reason
+                <textarea
+                  id="leave-cancellation-reason"
+                  required
+                  rows={4}
+                  value={cancelReason}
+                  onChange={(event) => {
+                    setCancelReason(event.target.value);
+                    setCancelError("");
+                  }}
+                  placeholder="Enter reason for cancellation..."
+                  className="mt-1.5 w-full resize-y rounded-md border border-[#d0d5dd] bg-white px-2 py-2 text-[10px] font-normal text-[#17223e] outline-none focus:border-[#576cbc] dark:border-[#5b606b] dark:bg-[#292d37] dark:text-gray-200"
+                />
+              </label>
+
+              {cancelError && (
+                <p
+                  className="mt-2 text-xs text-red-600 dark:text-red-400"
+                  role="alert"
+                >
+                  {cancelError}
+                </p>
+              )}
+              <div className="mt-3 flex justify-end gap-2 border-t border-[#eceef2] pt-2 dark:border-[#4a4f5a]">
+                <button
+                  type="button"
+                  disabled={isCancelling}
+                  onClick={() => {
+                    setRequestToCancel(null);
+                    setCancelError("");
+                    setCancelReason("");
+                  }}
+                  className="rounded-md border border-[#576cbc] px-4 py-1.5 text-xs font-medium text-[#576cbc] hover:bg-[#f5f7ff] disabled:opacity-50 dark:hover:bg-[#343434]"
+                >
+                  Back
+                </button>
+                <button
+                  type="submit"
+                  disabled={isCancelling || !cancelReason.trim()}
+                  className="rounded-md bg-[#576cbc] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#465ba8] disabled:cursor-wait disabled:opacity-50"
+                >
+                  {isCancelling ? "Submitting..." : "Submit"}
+                </button>
+              </div>
+            </form>
           </section>
         </div>
       )}
