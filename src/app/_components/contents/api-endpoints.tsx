@@ -92,6 +92,10 @@ export const AppApiEndpoints = {
     GET: "/leaverequest",
     LEAVE_CARD: "/leaverequest/card",
     LEAVE_SUMMARY_LIST: "/leavesummary/list",
+    LEAVE_SUMMARY_BY_ID: (id: string) =>
+      `/leaveSummary/${encodeURIComponent(id)}`,
+    CANCEL_REQUEST: (id: string) =>
+      `/leaverequest/${encodeURIComponent(id)}/cancel`,
     UPDATE: "/leavesummary",
   },
 

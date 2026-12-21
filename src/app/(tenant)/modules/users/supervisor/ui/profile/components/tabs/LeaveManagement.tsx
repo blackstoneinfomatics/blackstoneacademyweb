@@ -20,10 +20,48 @@ import {
   X,
 } from "lucide-react";
 import axios from "axios";
+import { toast } from "react-toastify";
 import { createPortal } from "react-dom";
 import { AppApiEndpoints } from "@/app/_components/contents/api-endpoints";
 
 type LeaveStatus = "Pending" | "Approved" | "Rejected" | "Cancelled";
+type LeaveImpactItem = Record<string, unknown>;
+type LeaveSummaryImpactResponse = {
+  _id: string;
+  employeeId?: string;
+  fromDate?: string;
+  toDate?: string;
+  leaveStatus?: string;
+  leaveType?: string;
+  reason?: string;
+  status?: string;
+  impact: {
+    leaveDaysCount: number;
+    meetings: {
+      count: number;
+      items: LeaveImpactItem[];
+    };
+    classSchedules: {
+      count: number;
+      items: LeaveImpactItem[];
+    };
+  };
+  [key: string]: unknown;
+};
+type CancelLeaveRequestResponse = {
+  message: string;
+  data: {
+    _id: string;
+    leaveStatus?: string;
+    status?: string;
+    employeeId?: string;
+    fromDate?: string;
+    toDate?: string;
+    leaveType?: string;
+    reason?: string;
+    [key: string]: unknown;
+  };
+};
 type LeaveRequest = {
   id: string;
   updateId?: string;
@@ -96,6 +134,34 @@ type LeaveCardSummary = {
 type LeaveCardResponse = LeaveCardSummary & {
   data?: LeaveCardSummary;
 };
+
+function formatLeaveImpactItem(
+  item: LeaveImpactItem,
+  fallback: string,
+): string {
+  for (const field of [
+    "title",
+    "name",
+    "subject",
+    "meetingTitle",
+    "scheduleTitle",
+    "className",
+    "courseName",
+    "description",
+  ]) {
+    const value = item[field];
+    if (typeof value === "string" && value.trim()) return value;
+  }
+
+  const values = Object.entries(item)
+    .filter(
+      ([key, value]) =>
+        !["_id", "id", "__v"].includes(key) &&
+        (typeof value === "string" || typeof value === "number"),
+    )
+    .map(([key, value]) => `${key}: ${String(value)}`);
+  return values.length ? values.join(" · ") : fallback;
+}
 
 const pageSize = 10;
 
@@ -173,7 +239,7 @@ function mapLeaveSummary(item: LeaveSummaryItem): LeaveRequest {
 
   return {
     id: item.requestId || item.summaryId || item._id || "—",
-    updateId: item._id || item.summaryId || item.requestId,
+    updateId: item._id,
     type: getLeaveTypeLabel(item.leaveType),
     typeValue: item.leaveType?.toUpperCase() || "",
     fromDate: from.slice(0, 10),
@@ -202,6 +268,52 @@ function mapLeaveSummary(item: LeaveSummaryItem): LeaveRequest {
   };
 }
 
+function getLeaveApiErrorMessage(
+  error: unknown,
+  action: "summary" | "cancel",
+): string {
+  if (axios.isAxiosError<LeaveApiErrorResponse>(error)) {
+    const status = error.response?.status;
+    const responseData = error.response?.data;
+    const apiError = responseData?.error;
+    const apiMessage =
+      responseData?.message ||
+      (typeof apiError === "string"
+        ? apiError
+        : apiError
+          ? [
+              ...(apiError.formErrors || []),
+              ...Object.values(apiError.fieldErrors || {}).flat(),
+            ].join(" ")
+          : undefined);
+
+    if (status === 401) return "Your session has expired. Please sign in again.";
+    if (status === 404) {
+      return (
+        apiMessage ||
+        (action === "summary"
+          ? "Leave summary not found."
+          : "Leave request not found.")
+      );
+    }
+    if (status === 409) {
+      return (
+        apiMessage ||
+        (action === "cancel"
+          ? "This leave request has changed and can no longer be cancelled."
+          : "Unable to load leave impact details due to a conflict.")
+      );
+    }
+    if (apiMessage) return apiMessage;
+  }
+
+  return error instanceof Error
+    ? error.message
+    : action === "summary"
+      ? "Unable to load leave impact details."
+      : "Unable to cancel this leave request.";
+}
+
 const LeaveManagement = () => {
   const [search, setSearch] = useState("");
   const [isFilterOpen, setIsFilterOpen] = useState(false);
@@ -218,10 +330,13 @@ const LeaveManagement = () => {
     left: number;
   } | null>(null);
   const [selectedRequest, setSelectedRequest] = useState<LeaveRequest | null>(null);
+  const [leaveImpact, setLeaveImpact] =
+    useState<LeaveSummaryImpactResponse["impact"] | null>(null);
+  const [isLoadingImpact, setIsLoadingImpact] = useState(false);
+  const [impactError, setImpactError] = useState("");
   const [requestToCancel, setRequestToCancel] = useState<LeaveRequest | null>(null);
   const [isCancelling, setIsCancelling] = useState(false);
   const [cancelError, setCancelError] = useState("");
-  const [cancelReason, setCancelReason] = useState("");
   const [isApplyOpen, setIsApplyOpen] = useState(false);
   const [applyError, setApplyError] = useState("");
   const [applyMessage, setApplyMessage] = useState("");
@@ -237,12 +352,15 @@ const LeaveManagement = () => {
   const [isLoadingRequests, setIsLoadingRequests] = useState(true);
   const [requestListError, setRequestListError] = useState("");
   const [reloadKey, setReloadKey] = useState(0);
+  const [impactReloadKey, setImpactReloadKey] = useState(0);
   const [selectedLeaveType, setSelectedLeaveType] = useState<string>("SICK");
   const [startDate, setStartDate] = useState("");
   const [endDate, setEndDate] = useState("");
   const [reason, setReason] = useState("");
   const [attachment, setAttachment] = useState<File | null>(null);
   const actionMenuRef = useRef<HTMLDivElement | null>(null);
+  const hasSelectedRequest = Boolean(selectedRequest);
+  const selectedSummaryId = selectedRequest?.updateId;
   const leaveCards = [
     {
       label: "Total Leave Requests",
@@ -417,6 +535,57 @@ const LeaveManagement = () => {
   }, [reloadKey]);
 
   useEffect(() => {
+    if (!hasSelectedRequest) {
+      setLeaveImpact(null);
+      setImpactError("");
+      setIsLoadingImpact(false);
+      return;
+    }
+
+    let isCurrent = true;
+    const controller = new AbortController();
+    const loadLeaveImpact = async () => {
+      setLeaveImpact(null);
+      setImpactError("");
+      setIsLoadingImpact(false);
+      if (!selectedSummaryId) {
+        setImpactError("Leave summary ID is missing.");
+        return;
+      }
+
+      const token = localStorage.getItem("SupervisorAuthToken");
+      if (!token) {
+        setImpactError("Your session has expired. Please sign in again.");
+        return;
+      }
+
+      setIsLoadingImpact(true);
+      try {
+        const baseUrl = AppApiEndpoints.API_END_POINT.replace(/\/$/, "");
+        const response = await axios.get<LeaveSummaryImpactResponse>(
+          `${baseUrl}${AppApiEndpoints.LEAVE.LEAVE_SUMMARY_BY_ID(selectedSummaryId)}`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+            signal: controller.signal,
+          },
+        );
+        if (isCurrent) setLeaveImpact(response.data.impact);
+      } catch (requestError: unknown) {
+        if (!isCurrent || axios.isCancel(requestError)) return;
+        setImpactError(getLeaveApiErrorMessage(requestError, "summary"));
+      } finally {
+        if (isCurrent) setIsLoadingImpact(false);
+      }
+    };
+
+    void loadLeaveImpact();
+    return () => {
+      isCurrent = false;
+      controller.abort();
+    };
+  }, [hasSelectedRequest, selectedSummaryId, reloadKey, impactReloadKey]);
+
+  useEffect(() => {
     let isCurrent = true;
     const controller = new AbortController();
 
@@ -531,7 +700,7 @@ const LeaveManagement = () => {
       .closest(".overflow-x-auto")
       ?.getBoundingClientRect();
     const menuWidth = 144;
-    const menuHeight = request.status === "Pending" ? 80 : 44;
+    const menuHeight = request.status !== "Cancelled" ? 80 : 44;
     const viewportBottom = Math.min(
       tableRect?.bottom ?? window.innerHeight,
       window.innerHeight,
@@ -566,12 +735,8 @@ const LeaveManagement = () => {
     if (!requestToCancel) return;
     setCancelError("");
 
-    if (!cancelReason.trim()) {
-      setCancelError("Please enter a cancellation reason.");
-      return;
-    }
-    if (requestToCancel.status !== "Pending") {
-      setCancelError("Only pending leave requests can be cancelled.");
+    if (requestToCancel.status === "Cancelled") {
+      setCancelError("This leave request is already cancelled.");
       return;
     }
     if (!requestToCancel.updateId) {
@@ -587,55 +752,21 @@ const LeaveManagement = () => {
 
     setIsCancelling(true);
     try {
-      const response = await axios.put<LeaveApiErrorResponse>(
-        `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.LEAVE.UPDATE}/${encodeURIComponent(requestToCancel.updateId)}`,
-        {
-          leaveStatus: "CANCELLED",
-          cancellationReason: cancelReason.trim(),
-        },
+      const baseUrl = AppApiEndpoints.API_END_POINT.replace(/\/$/, "");
+      const response = await axios.put<CancelLeaveRequestResponse>(
+        `${baseUrl}${AppApiEndpoints.LEAVE.CANCEL_REQUEST(requestToCancel.updateId)}`,
+        undefined,
         { headers: { Authorization: `Bearer ${token}` } },
       );
-      if (response.data?.error) {
-        const apiError = response.data.error;
-        const message =
-          typeof apiError === "string"
-            ? apiError
-            : [
-                ...(apiError.formErrors || []),
-                ...Object.values(apiError.fieldErrors || {}).flat(),
-              ].join(" ");
-        throw new Error(message || "Unable to cancel this leave request.");
-      }
 
       setRequestToCancel(null);
-      setCancelReason("");
-      setApplyMessage(
-        response.data?.message || "Leave request cancelled successfully.",
-      );
+      if (selectedRequest?.updateId === requestToCancel.updateId) {
+        setSelectedRequest({ ...selectedRequest, status: "Cancelled" });
+      }
+      toast.success(response.data.message || "Leave request cancelled successfully.");
       setReloadKey((key) => key + 1);
     } catch (requestError: unknown) {
-      const responseData = axios.isAxiosError<LeaveApiErrorResponse>(
-        requestError,
-      )
-        ? requestError.response?.data
-        : undefined;
-      const apiError = responseData?.error;
-      const apiErrorMessage =
-        typeof apiError === "string"
-          ? apiError
-          : apiError
-            ? [
-                ...(apiError.formErrors || []),
-                ...Object.values(apiError.fieldErrors || {}).flat(),
-              ].join(" ")
-            : undefined;
-      setCancelError(
-        responseData?.message ||
-          apiErrorMessage ||
-          (requestError instanceof Error
-            ? requestError.message
-            : "Unable to cancel this leave request."),
-      );
+      setCancelError(getLeaveApiErrorMessage(requestError, "cancel"));
     } finally {
       setIsCancelling(false);
     }
@@ -928,13 +1059,12 @@ const LeaveManagement = () => {
                               >
                                 View Details
                               </button>
-                              {request.status === "Pending" && (
+                              {request.status !== "Cancelled" && (
                                 <button
                                   type="button"
                                   onClick={() => {
                                     setRequestToCancel(request);
                                     setCancelError("");
-                                    setCancelReason("");
                                     setOpenActionId("");
                                     setActionMenuPosition(null);
                                   }}
@@ -1390,13 +1520,33 @@ const LeaveManagement = () => {
                 <h3 className="mb-2 font-semibold text-[#101828] dark:text-white">
                   Affected Activities
                 </h3>
-                <dl className="space-y-1.5">
+                  <dl className="space-y-1.5">
+                    <div className="flex justify-between gap-4">
+                      <dt className="text-[#17223e] dark:text-gray-200">
+                        Leave Days
+                      </dt>
+                      <dd className="text-right text-[#17223e] dark:text-gray-200">
+                        {isLoadingImpact
+                          ? "Loading..."
+                          : impactError
+                            ? "—"
+                            : leaveImpact?.leaveDaysCount ?? "—"}
+                      </dd>
+                    </div>
                   <div className="flex justify-between gap-4">
                     <dt className="text-[#17223e] dark:text-gray-200">
                       Affected Meetings
                     </dt>
                     <dd className="text-right text-[#17223e] dark:text-gray-200">
-                      {selectedRequest.affectedMeetings === undefined
+                        {isLoadingImpact
+                          ? "Loading..."
+                          : leaveImpact
+                            ? `${leaveImpact.meetings.count} ${
+                                leaveImpact.meetings.count === 1
+                                  ? "Meeting"
+                                  : "Meetings"
+                              }`
+                            : selectedRequest.affectedMeetings === undefined
                         ? "—"
                         : `${selectedRequest.affectedMeetings} ${
                             selectedRequest.affectedMeetings === 1
@@ -1405,6 +1555,32 @@ const LeaveManagement = () => {
                           }`}
                     </dd>
                   </div>
+                  {leaveImpact?.meetings.items.map((item, index) => (
+                    <div key={`meeting-${index}`} className="pl-3 text-[#667085] dark:text-gray-400">
+                      {formatLeaveImpactItem(item, `Meeting ${index + 1}`)}
+                    </div>
+                  ))}
+                  <div className="flex justify-between gap-4">
+                    <dt className="text-[#17223e] dark:text-gray-200">
+                      Affected Class Schedules
+                    </dt>
+                    <dd className="text-right text-[#17223e] dark:text-gray-200">
+                      {isLoadingImpact
+                        ? "Loading..."
+                        : leaveImpact
+                          ? `${leaveImpact.classSchedules.count} ${
+                              leaveImpact.classSchedules.count === 1
+                                ? "Class Schedule"
+                                : "Class Schedules"
+                            }`
+                          : "—"}
+                    </dd>
+                  </div>
+                  {leaveImpact?.classSchedules.items.map((item, index) => (
+                    <div key={`class-schedule-${index}`} className="pl-3 text-[#667085] dark:text-gray-400">
+                      {formatLeaveImpactItem(item, `Class schedule ${index + 1}`)}
+                    </div>
+                  ))}
                   <div className="flex justify-between gap-4">
                     <dt className="text-[#17223e] dark:text-gray-200">
                       Teacher Interviews
@@ -1501,6 +1677,20 @@ const LeaveManagement = () => {
                   )}
                 </dl>
               </section>
+              {impactError && (
+                <p className="text-[11px] text-red-600 dark:text-red-400" role="alert">
+                  {impactError}
+                  {selectedRequest.updateId && (
+                    <button
+                      type="button"
+                      onClick={() => setImpactReloadKey((key) => key + 1)}
+                      className="ml-2 font-semibold underline"
+                    >
+                      Retry
+                    </button>
+                  )}
+                </p>
+              )}
             </div>
           </section>
         </div>
@@ -1514,7 +1704,6 @@ const LeaveManagement = () => {
             if (event.target === event.currentTarget && !isCancelling) {
               setRequestToCancel(null);
               setCancelError("");
-              setCancelReason("");
             }
           }}
         >
@@ -1538,7 +1727,6 @@ const LeaveManagement = () => {
                 onClick={() => {
                   setRequestToCancel(null);
                   setCancelError("");
-                  setCancelReason("");
                 }}
                 className="rounded-full text-[#98a2b3] hover:text-[#475467] disabled:opacity-50 dark:hover:text-white"
               >
@@ -1581,25 +1769,6 @@ const LeaveManagement = () => {
                 </dl>
               </section>
 
-              <label
-                htmlFor="leave-cancellation-reason"
-                className="mt-3 block rounded-md border border-[#eceef2] p-2.5 text-[11px] font-medium text-[#475467] dark:border-[#4a4f5a] dark:text-gray-300"
-              >
-                Cancellation Reason
-                <textarea
-                  id="leave-cancellation-reason"
-                  required
-                  rows={4}
-                  value={cancelReason}
-                  onChange={(event) => {
-                    setCancelReason(event.target.value);
-                    setCancelError("");
-                  }}
-                  placeholder="Enter reason for cancellation..."
-                  className="mt-1.5 w-full resize-y rounded-md border border-[#d0d5dd] bg-white px-2 py-2 text-[10px] font-normal text-[#17223e] outline-none focus:border-[#576cbc] dark:border-[#5b606b] dark:bg-[#292d37] dark:text-gray-200"
-                />
-              </label>
-
               {cancelError && (
                 <p
                   className="mt-2 text-xs text-red-600 dark:text-red-400"
@@ -1615,7 +1784,6 @@ const LeaveManagement = () => {
                   onClick={() => {
                     setRequestToCancel(null);
                     setCancelError("");
-                    setCancelReason("");
                   }}
                   className="rounded-md border border-[#576cbc] px-4 py-1.5 text-xs font-medium text-[#576cbc] hover:bg-[#f5f7ff] disabled:opacity-50 dark:hover:bg-[#343434]"
                 >
@@ -1623,10 +1791,10 @@ const LeaveManagement = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={isCancelling || !cancelReason.trim()}
+                  disabled={isCancelling}
                   className="rounded-md bg-[#576cbc] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#465ba8] disabled:cursor-wait disabled:opacity-50"
                 >
-                  {isCancelling ? "Submitting..." : "Submit"}
+                  {isCancelling ? "Cancelling..." : "Cancel Leave"}
                 </button>
               </div>
             </form>
