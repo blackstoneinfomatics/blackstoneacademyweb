@@ -368,7 +368,7 @@ const EditProfileModal = ({ onClose, onSaved }: EditProfileModalProps) => {
       <section
         aria-labelledby="edit-profile-title"
         aria-modal="true"
-        className="w-full max-w-[900px] rounded-xl bg-white p-4 shadow-xl sm:p-6"
+        className="max-h-[90vh] w-full max-w-[700px] overflow-y-auto rounded-xl bg-white p-4 shadow-xl sm:p-5"
         role="dialog"
       >
         <form onSubmit={handleSubmit}>
@@ -380,7 +380,7 @@ const EditProfileModal = ({ onClose, onSaved }: EditProfileModalProps) => {
           </h2>
 
           {loading ? (
-            <p className="py-12 text-center text-sm text-gray-500" role="status">
+            <p className="py-12 text-center text-xs text-gray-500" role="status">
               Loading profile...
             </p>
           ) : (
@@ -583,7 +583,7 @@ const EditProfileModal = ({ onClose, onSaved }: EditProfileModalProps) => {
 
           <div className="mt-4 flex justify-end gap-3">
             <button
-              className="rounded-lg border border-[#576cbc] px-4 py-2 text-sm font-medium text-[#576cbc] transition hover:bg-[#f5f7ff]"
+              className="rounded-lg border border-[#576cbc] px-3 py-1 text-sm font-medium text-[#576cbc] transition hover:bg-[#f5f7ff]"
               disabled={saving}
               onClick={onClose}
               type="button"
@@ -591,7 +591,7 @@ const EditProfileModal = ({ onClose, onSaved }: EditProfileModalProps) => {
               Cancel
             </button>
             <button
-              className="rounded-lg bg-[#576cbc] px-4 py-2 text-sm font-medium text-white transition hover:bg-[#485ba5] disabled:cursor-not-allowed disabled:opacity-60"
+              className="rounded-lg bg-[#576cbc] px-3 py-2 text-sm font-medium text-white transition hover:bg-[#485ba5] disabled:cursor-not-allowed disabled:opacity-60"
               disabled={loading || saving || Boolean(error && !employeeMongoId)}
               type="submit"
             >

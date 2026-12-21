@@ -1,13 +1,28 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight, Filter, MoreVertical, Search } from "lucide-react";
+import {
+  type FormEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import {
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  MoreVertical,
+  Search,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 
 type PaymentStatus = "Paid" | "Pending";
 type Payment = {
   id: string;
   month: string;
   date: string;
+  dateValue: string;
   baseSalary: string;
   incentives: string;
   deductions: string;
@@ -23,6 +38,7 @@ const payments: Payment[] = Array.from({ length: 50 }, (_, index) => ({
   id: `PAY-${1001 + index}`,
   month: "Sep 2026",
   date: "05 Oct 2026",
+  dateValue: "2026-10-05",
   baseSalary: "₹25,000",
   incentives: "₹2,000",
   deductions: "₹500",
@@ -36,9 +52,27 @@ const payments: Payment[] = Array.from({ length: 50 }, (_, index) => ({
 
 const pageSize = 10;
 
+type PaymentFilters = {
+  fromDate: string;
+  toDate: string;
+  status: string;
+};
+
+const createEmptyPaymentFilters = (): PaymentFilters => ({
+  fromDate: "",
+  toDate: "",
+  status: "All",
+});
+
 const SalaryPayments = () => {
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [appliedFilters, setAppliedFilters] = useState<PaymentFilters>(
+    createEmptyPaymentFilters,
+  );
+  const [draftFilters, setDraftFilters] = useState<PaymentFilters>(
+    createEmptyPaymentFilters,
+  );
   const [currentPage, setCurrentPage] = useState(1);
   const [openActionId, setOpenActionId] = useState("");
   const [selectedPayment, setSelectedPayment] = useState<Payment | null>(null);
@@ -56,11 +90,21 @@ const SalaryPayments = () => {
           payment.method,
           payment.status,
         ].some((value) => value.toLowerCase().includes(query));
+      const matchesDateRange =
+        (!appliedFilters.fromDate && !appliedFilters.toDate) ||
+        Boolean(
+          payment.dateValue &&
+            (!appliedFilters.fromDate ||
+              payment.dateValue >= appliedFilters.fromDate) &&
+            (!appliedFilters.toDate ||
+              payment.dateValue <= appliedFilters.toDate),
+        );
       const matchesStatus =
-        statusFilter === "All" || payment.status === statusFilter;
-      return matchesSearch && matchesStatus;
+        appliedFilters.status === "All" ||
+        payment.status === appliedFilters.status;
+      return matchesSearch && matchesDateRange && matchesStatus;
     });
-  }, [search, statusFilter]);
+  }, [search, appliedFilters]);
 
   const totalPages = Math.max(1, Math.ceil(filteredPayments.length / pageSize));
   const pagePayments = filteredPayments.slice(
@@ -71,7 +115,37 @@ const SalaryPayments = () => {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, statusFilter]);
+  }, [search, appliedFilters]);
+
+  const openFilter = () => {
+    setDraftFilters(appliedFilters);
+    setIsFilterOpen(true);
+  };
+
+  const handleFilterSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (
+      draftFilters.fromDate &&
+      draftFilters.toDate &&
+      draftFilters.fromDate > draftFilters.toDate
+    ) {
+      return;
+    }
+    setAppliedFilters(draftFilters);
+    setIsFilterOpen(false);
+  };
+
+  const handleFilterReset = () => {
+    const emptyFilters = createEmptyPaymentFilters();
+    setDraftFilters(emptyFilters);
+    setAppliedFilters(emptyFilters);
+  };
+
+  const isDraftDateRangeInvalid = Boolean(
+    draftFilters.fromDate &&
+      draftFilters.toDate &&
+      draftFilters.fromDate > draftFilters.toDate,
+  );
 
   useEffect(() => {
     if (!openActionId) {
@@ -137,26 +211,18 @@ const SalaryPayments = () => {
           />
         </label>
 
-        <label className="relative flex h-9 flex-1 items-center gap-2 border-l border-[#e5e7eb] px-3 text-[#8b8b8b] dark:border-[#4a4f5a]">
-          <Filter aria-hidden="true" size={16} />
+        <button
+          type="button"
+          aria-label="Open payment filters"
+          aria-haspopup="dialog"
+          aria-expanded={isFilterOpen}
+          onClick={openFilter}
+          className="flex h-9 flex-1 items-center gap-2 border-l border-[#e5e7eb] px-4 text-[#9a9a9a] hover:bg-[#fafafa] dark:border-[#4a4f5a] dark:hover:bg-[#373b46]"
+        >
+          <SlidersHorizontal aria-hidden="true" size={15} />
           <span className="text-[12px]">Filter</span>
-          {statusFilter !== "All" && (
-            <span className="ml-auto text-[11px] text-[#9ca3af]">
-              {statusFilter}
-            </span>
-          )}
-          <ChevronDown aria-hidden="true" size={14} />
-          <select
-            aria-label="Filter payment status"
-            value={statusFilter}
-            onChange={(event) => setStatusFilter(event.target.value)}
-            className="absolute inset-0 cursor-pointer opacity-0"
-          >
-            <option value="All">All statuses</option>
-            <option value="Paid">Paid</option>
-            <option value="Pending">Pending</option>
-          </select>
-        </label>
+          <ChevronDown aria-hidden="true" size={13} className="ml-auto" />
+        </button>
 
         <div className="hidden h-9 flex-1 items-center border-l border-[#e5e7eb] px-4 text-[12px] text-[#8b8b8b] dark:border-[#4a4f5a] sm:flex">
           Showing {lastItem} Of {filteredPayments.length}
@@ -277,6 +343,117 @@ const SalaryPayments = () => {
           </tbody>
         </table>
       </div>
+
+      {isFilterOpen && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setIsFilterOpen(false);
+            }
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="payment-filter-title"
+            className="relative w-full max-w-[526px] rounded-lg bg-white p-6 shadow-xl dark:bg-[#252525]"
+          >
+            <button
+              type="button"
+              aria-label="Close payment filters"
+              onClick={() => setIsFilterOpen(false)}
+              className="absolute right-4 top-3 text-[#98a2b3] hover:text-[#475467] dark:hover:text-white"
+            >
+              <X aria-hidden="true" size={20} />
+            </button>
+            <h2
+              id="payment-filter-title"
+              className="mb-5 text-lg font-semibold text-[#101828] dark:text-white"
+            >
+              Filter by
+            </h2>
+            <form onSubmit={handleFilterSubmit}>
+              <div className="mb-4">
+                <label className="mb-1 block text-sm font-medium text-[#101828] dark:text-gray-200">
+                  Payment Date Range
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="date"
+                    aria-label="Filter payments from date"
+                    max={draftFilters.toDate || undefined}
+                    value={draftFilters.fromDate}
+                    onChange={(event) =>
+                      setDraftFilters((current) => ({
+                        ...current,
+                        fromDate: event.target.value,
+                      }))
+                    }
+                    className="w-full rounded-md border border-[#e5e7eb] bg-white px-3 py-2 text-xs text-[#344054] dark:border-[#565656] dark:bg-[#343434] dark:text-white"
+                  />
+                  <input
+                    type="date"
+                    aria-label="Filter payments to date"
+                    min={draftFilters.fromDate || undefined}
+                    value={draftFilters.toDate}
+                    onChange={(event) =>
+                      setDraftFilters((current) => ({
+                        ...current,
+                        toDate: event.target.value,
+                      }))
+                    }
+                    className="w-full rounded-md border border-[#e5e7eb] bg-white px-3 py-2 text-xs text-[#344054] dark:border-[#565656] dark:bg-[#343434] dark:text-white"
+                  />
+                </div>
+                {isDraftDateRangeInvalid && (
+                  <p className="mt-1 text-xs text-red-600" role="alert">
+                    The end date must be on or after the start date.
+                  </p>
+                )}
+              </div>
+              <label
+                htmlFor="payment-filter-status"
+                className="mb-1 block text-sm font-medium text-[#101828] dark:text-gray-200"
+              >
+                Payment Status
+              </label>
+              <select
+                id="payment-filter-status"
+                value={draftFilters.status}
+                onChange={(event) =>
+                  setDraftFilters((current) => ({
+                    ...current,
+                    status: event.target.value,
+                  }))
+                }
+                className="mb-6 w-full rounded-md border border-[#e5e7eb] bg-white px-3 py-2 text-xs text-[#344054] dark:border-[#565656] dark:bg-[#343434] dark:text-white"
+              >
+                <option value="All">All</option>
+                <option value="Paid">Paid</option>
+                <option value="Pending">Pending</option>
+              </select>
+              <div className="flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={handleFilterReset}
+                  className="rounded-md border border-[#576cbc] px-4 py-1.5 font-medium text-[#576cbc] hover:bg-[#f5f7ff] dark:hover:bg-[#343434]"
+                >
+                  Reset
+                </button>
+                <button
+                  type="submit"
+                  disabled={isDraftDateRangeInvalid}
+                  className="rounded-md bg-[#576cbc] px-4 py-1.5 font-medium text-white hover:bg-[#465ba8] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Submit
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-3">
         <nav aria-label="Payment table pagination" className="flex items-center gap-1.5">

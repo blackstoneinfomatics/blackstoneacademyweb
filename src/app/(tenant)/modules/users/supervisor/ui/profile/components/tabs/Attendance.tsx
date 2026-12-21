@@ -1,13 +1,19 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import {
+  type FormEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Filter,
   MoreVertical,
   Search,
+  SlidersHorizontal,
   X,
 } from "lucide-react";
 
@@ -16,6 +22,7 @@ import { AppApiEndpoints } from "@/app/_components/contents/api-endpoints";
 type AttendanceRecord = {
   id: string;
   attendanceId?: string;
+  dateValue: string;
   date: string;
   checkIn: string;
   checkOut: string;
@@ -77,6 +84,12 @@ type MonthlyAttendanceSummaryResponse = {
   data: MonthlyAttendanceSummary;
 };
 
+type AttendanceFilters = {
+  fromDate: string;
+  toDate: string;
+  status: string;
+};
+
 type AttendanceDetailResponse = {
   success: boolean;
   message?: string;
@@ -84,6 +97,22 @@ type AttendanceDetailResponse = {
 };
 
 const pageSize = 10;
+
+const createEmptyAttendanceFilters = (): AttendanceFilters => ({
+  fromDate: "",
+  toDate: "",
+  status: "All",
+});
+
+function getLocalDateValue(value?: string) {
+  if (!value) return "";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
 function formatAttendanceDate(value?: string) {
   if (!value) return "—";
@@ -242,6 +271,7 @@ function mapAttendanceRecord(
   return {
     id,
     attendanceId,
+    dateValue: getLocalDateValue(dateValue),
     date: formatAttendanceDate(dateValue),
     detailDate: formatDetailDate(dateValue),
     day: formatAttendanceDay(dateValue),
@@ -254,7 +284,13 @@ function mapAttendanceRecord(
 
 const Attendance = () => {
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [appliedFilters, setAppliedFilters] = useState<AttendanceFilters>(
+    createEmptyAttendanceFilters,
+  );
+  const [draftFilters, setDraftFilters] = useState<AttendanceFilters>(
+    createEmptyAttendanceFilters,
+  );
   const [currentPage, setCurrentPage] = useState(1);
   const [openActionId, setOpenActionId] = useState<string | null>(null);
   const [selectedRecord, setSelectedRecord] = useState<AttendanceRecord | null>(null);
@@ -429,11 +465,21 @@ const Attendance = () => {
         [record.date, record.checkIn, record.checkOut, record.status].some(
           (value) => value.toLowerCase().includes(query),
         );
+      const matchesDateRange =
+        (!appliedFilters.fromDate && !appliedFilters.toDate) ||
+        Boolean(
+          record.dateValue &&
+            (!appliedFilters.fromDate ||
+              record.dateValue >= appliedFilters.fromDate) &&
+            (!appliedFilters.toDate ||
+              record.dateValue <= appliedFilters.toDate),
+        );
       const matchesStatus =
-        statusFilter === "All" || record.status === statusFilter;
-      return matchesSearch && matchesStatus;
+        appliedFilters.status === "All" ||
+        record.status === appliedFilters.status;
+      return matchesSearch && matchesDateRange && matchesStatus;
     });
-  }, [attendanceRecords, search, statusFilter]);
+  }, [attendanceRecords, search, appliedFilters]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRecords.length / pageSize));
   const pageRecords = filteredRecords.slice(
@@ -444,7 +490,37 @@ const Attendance = () => {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [attendanceRecords, search, statusFilter]);
+  }, [attendanceRecords, search, appliedFilters]);
+
+  const openFilter = () => {
+    setDraftFilters(appliedFilters);
+    setIsFilterOpen(true);
+  };
+
+  const handleFilterSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (
+      draftFilters.fromDate &&
+      draftFilters.toDate &&
+      draftFilters.fromDate > draftFilters.toDate
+    ) {
+      return;
+    }
+    setAppliedFilters(draftFilters);
+    setIsFilterOpen(false);
+  };
+
+  const handleFilterReset = () => {
+    const emptyFilters = createEmptyAttendanceFilters();
+    setDraftFilters(emptyFilters);
+    setAppliedFilters(emptyFilters);
+  };
+
+  const isDraftDateRangeInvalid = Boolean(
+    draftFilters.fromDate &&
+      draftFilters.toDate &&
+      draftFilters.fromDate > draftFilters.toDate,
+  );
 
   useEffect(() => {
     if (openActionId === null) {
@@ -649,27 +725,18 @@ const Attendance = () => {
               className="min-w-0 flex-1 bg-transparent text-[12px] text-[#17223e] outline-none placeholder:text-[#9ca3af] dark:text-gray-200"
             />
           </label>
-          <label className="relative flex h-9 flex-1 items-center gap-2 border-l border-[#e5e7eb] px-3 text-[#8b8b8b] dark:border-[#4a4f5a]">
-            <Filter aria-hidden="true" size={16} />
+          <button
+            type="button"
+            aria-label="Open attendance filters"
+            aria-haspopup="dialog"
+            aria-expanded={isFilterOpen}
+            onClick={openFilter}
+            className="flex h-9 flex-1 items-center gap-2 border-l border-[#e5e7eb] px-4 text-[#9a9a9a] hover:bg-[#fafafa] dark:border-[#4a4f5a] dark:hover:bg-[#373b46]"
+          >
+            <SlidersHorizontal aria-hidden="true" size={15} />
             <span className="text-[12px]">Filter</span>
-            {statusFilter !== "All" && (
-              <span className="ml-auto text-[11px]">{statusFilter}</span>
-            )}
-            <ChevronDown aria-hidden="true" size={14} className="ml-auto" />
-            <select
-              aria-label="Filter attendance status"
-              value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
-              className="absolute inset-0 cursor-pointer opacity-0"
-            >
-              <option value="All">All statuses</option>
-              {availableStatuses.map((status) => (
-                <option key={status} value={status}>
-                  {status}
-                </option>
-              ))}
-            </select>
-          </label>
+            <ChevronDown aria-hidden="true" size={13} className="ml-auto" />
+          </button>
           <div className="hidden h-9 flex-1 items-center border-l border-[#e5e7eb] px-4 text-[12px] text-[#8b8b8b] dark:border-[#4a4f5a] sm:flex">
             Showing {lastItem} Of {filteredRecords.length}
           </div>
@@ -797,6 +864,120 @@ const Attendance = () => {
           </table>
         </div>
       </section>
+
+      {isFilterOpen && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setIsFilterOpen(false);
+            }
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="attendance-filter-title"
+            className="relative w-full max-w-[526px] rounded-lg bg-white p-6 shadow-xl dark:bg-[#252525]"
+          >
+            <button
+              type="button"
+              aria-label="Close attendance filters"
+              onClick={() => setIsFilterOpen(false)}
+              className="absolute right-4 top-3 text-[#98a2b3] hover:text-[#475467] dark:hover:text-white"
+            >
+              <X aria-hidden="true" size={20} />
+            </button>
+            <h2
+              id="attendance-filter-title"
+              className="mb-5 text-lg font-semibold text-[#101828] dark:text-white"
+            >
+              Filter by
+            </h2>
+            <form onSubmit={handleFilterSubmit}>
+              <div className="mb-4">
+                <label className="mb-1 block text-sm font-medium text-[#101828] dark:text-gray-200">
+                  Date Range
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="date"
+                    aria-label="Filter attendance from date"
+                    max={draftFilters.toDate || undefined}
+                    value={draftFilters.fromDate}
+                    onChange={(event) =>
+                      setDraftFilters((current) => ({
+                        ...current,
+                        fromDate: event.target.value,
+                      }))
+                    }
+                    className="w-full rounded-md border border-[#e5e7eb] bg-white px-3 py-2 text-xs text-[#344054] dark:border-[#565656] dark:bg-[#343434] dark:text-white"
+                  />
+                  <input
+                    type="date"
+                    aria-label="Filter attendance to date"
+                    min={draftFilters.fromDate || undefined}
+                    value={draftFilters.toDate}
+                    onChange={(event) =>
+                      setDraftFilters((current) => ({
+                        ...current,
+                        toDate: event.target.value,
+                      }))
+                    }
+                    className="w-full rounded-md border border-[#e5e7eb] bg-white px-3 py-2 text-xs text-[#344054] dark:border-[#565656] dark:bg-[#343434] dark:text-white"
+                  />
+                </div>
+                {isDraftDateRangeInvalid && (
+                  <p className="mt-1 text-xs text-red-600" role="alert">
+                    The end date must be on or after the start date.
+                  </p>
+                )}
+              </div>
+              <label
+                htmlFor="attendance-filter-status"
+                className="mb-1 block text-sm font-medium text-[#101828] dark:text-gray-200"
+              >
+                Attendance Status
+              </label>
+              <select
+                id="attendance-filter-status"
+                value={draftFilters.status}
+                onChange={(event) =>
+                  setDraftFilters((current) => ({
+                    ...current,
+                    status: event.target.value,
+                  }))
+                }
+                className="mb-6 w-full rounded-md border border-[#e5e7eb] bg-white px-3 py-2 text-xs text-[#344054] dark:border-[#565656] dark:bg-[#343434] dark:text-white"
+              >
+                <option value="All">All</option>
+                {availableStatuses.map((status) => (
+                  <option key={status} value={status}>
+                    {status}
+                  </option>
+                ))}
+              </select>
+              <div className="flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={handleFilterReset}
+                  className="rounded-md border border-[#576cbc] px-4 py-1.5 font-medium text-[#576cbc] hover:bg-[#f5f7ff] dark:hover:bg-[#343434]"
+                >
+                  Reset
+                </button>
+                <button
+                  type="submit"
+                  disabled={isDraftDateRangeInvalid}
+                  className="rounded-md bg-[#576cbc] px-4 py-1.5 font-medium text-white hover:bg-[#465ba8] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Submit
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
 
       <nav
         aria-label="Attendance table pagination"

@@ -11,11 +11,12 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
-  Filter,
   MoreVertical,
   Plus,
   Search,
+  SlidersHorizontal,
   Upload,
+  X,
 } from "lucide-react";
 import axios from "axios";
 import { AppApiEndpoints } from "@/app/_components/contents/api-endpoints";
@@ -24,10 +25,19 @@ type LeaveStatus = "Pending" | "Approved" | "Rejected";
 type LeaveRequest = {
   id: string;
   type: string;
+  typeValue: string;
+  fromDate: string;
+  toDate: string;
   from: string;
   to: string;
   days: number;
   status: LeaveStatus;
+};
+type LeaveFilters = {
+  fromDate: string;
+  toDate: string;
+  leaveType: string;
+  status: string;
 };
 type LeaveApiErrorResponse = {
   message?: string;
@@ -68,6 +78,13 @@ const leaveTypes = [
   { value: "SICK", label: "Medical Leave" },
   { value: "PAID", label: "Paid Leave" },
 ] as const;
+
+const createEmptyLeaveFilters = (): LeaveFilters => ({
+  fromDate: "",
+  toDate: "",
+  leaveType: "All",
+  status: "All",
+});
 
 function getLeaveDays(startDate: string, endDate: string): number {
   if (!startDate || !endDate) {
@@ -125,6 +142,9 @@ function mapLeaveSummary(item: LeaveSummaryItem): LeaveRequest {
   return {
     id: item.requestId || item.summaryId || item._id || "—",
     type: getLeaveTypeLabel(item.leaveType),
+    typeValue: item.leaveType?.toUpperCase() || "",
+    fromDate: from.slice(0, 10),
+    toDate: to.slice(0, 10),
     from: from ? formatRequestDate(from) : "—",
     to: to ? formatRequestDate(to) : "—",
     days: from && to ? getLeaveDays(from.slice(0, 10), to.slice(0, 10)) : 0,
@@ -134,7 +154,13 @@ function mapLeaveSummary(item: LeaveSummaryItem): LeaveRequest {
 
 const LeaveManagement = () => {
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
+  const [isFilterOpen, setIsFilterOpen] = useState(false);
+  const [appliedFilters, setAppliedFilters] = useState<LeaveFilters>(
+    createEmptyLeaveFilters,
+  );
+  const [draftFilters, setDraftFilters] = useState<LeaveFilters>(
+    createEmptyLeaveFilters,
+  );
   const [currentPage, setCurrentPage] = useState(1);
   const [openActionId, setOpenActionId] = useState("");
   const [selectedRequest, setSelectedRequest] = useState<LeaveRequest | null>(null);
@@ -190,11 +216,27 @@ const LeaveManagement = () => {
         [request.id, request.type, request.from, request.to, request.status].some(
           (value) => value.toLowerCase().includes(query),
         );
+      const matchesDateRange =
+        (!appliedFilters.fromDate && !appliedFilters.toDate) ||
+        Boolean(
+          request.fromDate &&
+            request.toDate &&
+            (!appliedFilters.fromDate ||
+              request.toDate >= appliedFilters.fromDate) &&
+            (!appliedFilters.toDate ||
+              request.fromDate <= appliedFilters.toDate),
+        );
+      const matchesLeaveType =
+        appliedFilters.leaveType === "All" ||
+        request.typeValue === appliedFilters.leaveType;
       const matchesStatus =
-        statusFilter === "All" || request.status === statusFilter;
-      return matchesSearch && matchesStatus;
+        appliedFilters.status === "All" ||
+        request.status === appliedFilters.status;
+      return (
+        matchesSearch && matchesDateRange && matchesLeaveType && matchesStatus
+      );
     });
-  }, [leaveRequests, search, statusFilter]);
+  }, [leaveRequests, search, appliedFilters]);
 
   const totalPages = Math.max(1, Math.ceil(filteredRequests.length / pageSize));
   const pageRequests = filteredRequests.slice(
@@ -205,7 +247,37 @@ const LeaveManagement = () => {
 
   useEffect(() => {
     setCurrentPage(1);
-  }, [search, statusFilter]);
+  }, [search, appliedFilters]);
+
+  const openFilter = () => {
+    setDraftFilters(appliedFilters);
+    setIsFilterOpen(true);
+  };
+
+  const handleFilterSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (
+      draftFilters.fromDate &&
+      draftFilters.toDate &&
+      draftFilters.fromDate > draftFilters.toDate
+    ) {
+      return;
+    }
+    setAppliedFilters(draftFilters);
+    setIsFilterOpen(false);
+  };
+
+  const handleFilterReset = () => {
+    const emptyFilters = createEmptyLeaveFilters();
+    setDraftFilters(emptyFilters);
+    setAppliedFilters(emptyFilters);
+  };
+
+  const isDraftDateRangeInvalid = Boolean(
+    draftFilters.fromDate &&
+      draftFilters.toDate &&
+      draftFilters.fromDate > draftFilters.toDate,
+  );
 
   useEffect(() => {
     let isCurrent = true;
@@ -514,7 +586,7 @@ const LeaveManagement = () => {
                 {card.label}
               </p>
               <p className="text-[11px] text-[#667085] dark:text-gray-400">
-                My leave requests
+                This Month
               </p>
             </div>
             <p className={`mt-1 text-[19px] font-semibold leading-6 ${card.color}`}>
@@ -542,25 +614,18 @@ const LeaveManagement = () => {
               className="min-w-0 flex-1 bg-transparent text-[12px] text-[#17223e] outline-none placeholder:text-[#9ca3af] dark:text-gray-200"
             />
           </label>
-          <label className="relative flex h-9 flex-1 items-center gap-2 border-l border-[#e5e7eb] px-3 text-[#8b8b8b] dark:border-[#4a4f5a]">
-            <Filter aria-hidden="true" size={16} />
+          <button
+            type="button"
+            aria-label="Open leave request filters"
+            aria-haspopup="dialog"
+            aria-expanded={isFilterOpen}
+            onClick={openFilter}
+            className="flex h-9 flex-1 items-center gap-2 border-l border-[#e5e7eb] px-4 text-[#9a9a9a] hover:bg-[#fafafa] dark:border-[#4a4f5a] dark:hover:bg-[#373b46]"
+          >
+            <SlidersHorizontal aria-hidden="true" size={15} />
             <span className="text-[12px]">Filter</span>
-            {statusFilter !== "All" && (
-              <span className="ml-auto text-[11px]">{statusFilter}</span>
-            )}
-            <ChevronDown aria-hidden="true" size={14} className="ml-auto" />
-            <select
-              aria-label="Filter leave status"
-              value={statusFilter}
-              onChange={(event) => setStatusFilter(event.target.value)}
-              className="absolute inset-0 cursor-pointer opacity-0"
-            >
-              <option value="All">All statuses</option>
-              <option value="Pending">Pending</option>
-              <option value="Approved">Approved</option>
-              <option value="Rejected">Rejected</option>
-            </select>
-          </label>
+            <ChevronDown aria-hidden="true" size={13} className="ml-auto" />
+          </button>
           <div className="hidden h-9 flex-1 items-center border-l border-[#e5e7eb] px-4 text-[12px] text-[#8b8b8b] dark:border-[#4a4f5a] sm:flex">
             Showing {lastItem} Of {filteredRequests.length}
           </div>
@@ -691,6 +756,142 @@ const LeaveManagement = () => {
           </table>
         </div>
       </section>
+
+      {isFilterOpen && (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/40 p-4"
+          role="presentation"
+          onMouseDown={(event) => {
+            if (event.target === event.currentTarget) {
+              setIsFilterOpen(false);
+            }
+          }}
+        >
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="leave-filter-title"
+            className="relative w-full max-w-[526px] rounded-lg bg-white p-6 shadow-xl dark:bg-[#252525]"
+          >
+            <button
+              type="button"
+              aria-label="Close leave filters"
+              onClick={() => setIsFilterOpen(false)}
+              className="absolute right-4 top-3 text-[#98a2b3] hover:text-[#475467] dark:hover:text-white"
+            >
+              <X aria-hidden="true" size={20} />
+            </button>
+            <h2
+              id="leave-filter-title"
+              className="mb-5 text-lg font-semibold text-[#101828] dark:text-white"
+            >
+              Filter by
+            </h2>
+            <form onSubmit={handleFilterSubmit}>
+              <div className="mb-4">
+                <label className="mb-1 block text-sm font-medium text-[#101828] dark:text-gray-200">
+                  Date Range
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    type="date"
+                    aria-label="Filter from date"
+                    max={draftFilters.toDate || undefined}
+                    value={draftFilters.fromDate}
+                    onChange={(event) =>
+                      setDraftFilters((current) => ({
+                        ...current,
+                        fromDate: event.target.value,
+                      }))
+                    }
+                    className="w-full rounded-md border border-[#e5e7eb] bg-white px-3 py-2 text-xs text-[#344054] dark:border-[#565656] dark:bg-[#343434] dark:text-white"
+                  />
+                  <input
+                    type="date"
+                    aria-label="Filter to date"
+                    min={draftFilters.fromDate || undefined}
+                    value={draftFilters.toDate}
+                    onChange={(event) =>
+                      setDraftFilters((current) => ({
+                        ...current,
+                        toDate: event.target.value,
+                      }))
+                    }
+                    className="w-full rounded-md border border-[#e5e7eb] bg-white px-3 py-2 text-xs text-[#344054] dark:border-[#565656] dark:bg-[#343434] dark:text-white"
+                  />
+                </div>
+                {isDraftDateRangeInvalid && (
+                  <p className="mt-1 text-xs text-red-600" role="alert">
+                    The end date must be on or after the start date.
+                  </p>
+                )}
+              </div>
+              <label
+                htmlFor="leave-filter-type"
+                className="mb-1 block text-sm font-medium text-[#101828] dark:text-gray-200"
+              >
+                Leave Type
+              </label>
+              <select
+                id="leave-filter-type"
+                value={draftFilters.leaveType}
+                onChange={(event) =>
+                  setDraftFilters((current) => ({
+                    ...current,
+                    leaveType: event.target.value,
+                  }))
+                }
+                className="mb-4 w-full rounded-md border border-[#e5e7eb] bg-white px-3 py-2 text-xs text-[#344054] dark:border-[#565656] dark:bg-[#343434] dark:text-white"
+              >
+                <option value="All">All</option>
+                {leaveTypes.map((leaveType) => (
+                  <option key={leaveType.value} value={leaveType.value}>
+                    {leaveType.label}
+                  </option>
+                ))}
+              </select>
+              <label
+                htmlFor="leave-filter-status"
+                className="mb-1 block text-sm font-medium text-[#101828] dark:text-gray-200"
+              >
+                Application Status
+              </label>
+              <select
+                id="leave-filter-status"
+                value={draftFilters.status}
+                onChange={(event) =>
+                  setDraftFilters((current) => ({
+                    ...current,
+                    status: event.target.value,
+                  }))
+                }
+                className="mb-6 w-full rounded-md border border-[#e5e7eb] bg-white px-3 py-2 text-xs text-[#344054] dark:border-[#565656] dark:bg-[#343434] dark:text-white"
+              >
+                <option value="All">All</option>
+                <option value="Pending">Pending</option>
+                <option value="Approved">Approved</option>
+                <option value="Rejected">Rejected</option>
+              </select>
+              <div className="flex justify-end gap-3">
+                <button
+                  type="button"
+                  onClick={handleFilterReset}
+                  className="rounded-md border border-[#576cbc] px-4 py-1.5 font-medium text-[#576cbc] hover:bg-[#f5f7ff] dark:hover:bg-[#343434]"
+                >
+                  Reset
+                </button>
+                <button
+                  type="submit"
+                  disabled={isDraftDateRangeInvalid}
+                  className="rounded-md bg-[#576cbc] px-4 py-1.5 font-medium text-white hover:bg-[#465ba8] disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Submit
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
 
       <nav
         aria-label="Leave requests pagination"

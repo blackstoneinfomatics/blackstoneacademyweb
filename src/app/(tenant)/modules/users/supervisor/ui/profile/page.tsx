@@ -57,7 +57,7 @@ const Page = () => {
     
     <div className="min-h-screen space-y-4 bg-[#E4E7F4] p-3 dark:bg-[#20232c]">
 
-      <ProfileCompletion percentage={85} />
+      <ProfileCompletion refreshKey={profileRefreshKey} />
 
       <ProfileSummary
         key={profileRefreshKey}
