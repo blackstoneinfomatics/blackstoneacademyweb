@@ -209,7 +209,7 @@ const PersonalInformation = () => {
         <ProfileCard title="Skills & Expertise" className="flex-1">
           <div className="space-y-3">
             <SkillGroup
-              title="Technical Skills"
+              title="Skills"
               skills={skills.length ? skills : ["—"]}
             />
 

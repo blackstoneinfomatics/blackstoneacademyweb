@@ -315,7 +315,7 @@ const EditProfileModal = ({ onClose, onSaved }: EditProfileModalProps) => {
           dateOfBirth: form.dateOfBirth,
           phoneNumber: form.phoneNumber,
           languagesKnown: form.languages.trim(),
-          emergencyContact: form.emergencyContactNumber.trim(),
+          emergencyContactNumber: form.emergencyContactNumber.trim(),
           gender: form.gender,
           idType: form.idType,
           idProof: form.idProof,
@@ -557,8 +557,7 @@ const EditProfileModal = ({ onClose, onSaved }: EditProfileModalProps) => {
               <div className="grid grid-cols-1 gap-4 rounded-xl border border-[#eceef2] p-3 sm:p-4 md:grid-cols-3">
                 {(
                   [
-                    ["technicalSkills", "Technical Skills"],
-                    ["teachingSkills", "Teaching Skills"],
+                    ["technicalSkills", "Skills"],
                     ["languages", "Language Proficiency"],
                   ] as const
                 ).map(([field, label]) => (
