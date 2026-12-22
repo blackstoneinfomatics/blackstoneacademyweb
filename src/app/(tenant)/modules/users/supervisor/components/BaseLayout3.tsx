@@ -20,7 +20,6 @@ import { BiSolidCalendarEvent } from "react-icons/bi";
 import {
   LuChevronLeft,
   LuChevronRight,
-  LuShieldCheck,
   LuMenu,
   LuX,
 } from "react-icons/lu";
@@ -32,6 +31,7 @@ interface Props {
 }
 
 interface ModulePermission {
+  [key: string]: unknown;
   read?: boolean;
   write?: boolean;
   update?: boolean;
@@ -396,7 +396,7 @@ export default function BaseLayout3({ children }: Props) {
     <PermissionsContext.Provider value={permissions}>
       <div
         className="flex h-[100dvh] w-full overflow-hidden
-          bg-[#F5F7FC] text-black
+          bg-[#E4E7F4] text-black
           dark:bg-[#252525] dark:text-white"
       >
         {/* Desktop Sidebar */}
@@ -423,7 +423,7 @@ export default function BaseLayout3({ children }: Props) {
               transition-colors duration-200 hover:bg-[#F1F5F9]
               hover:text-[#576CBC] dark:bg-[#303030] dark:text-white border-[4px] border-[#012a4a]"
           >
-            {collapsed ? <LuChevronLeft size={15} /> : <LuChevronRight size={15} />}
+            {collapsed ? <LuChevronRight size={15} /> : <LuChevronLeft size={15} />}
             <SidebarTooltip label={toggleLabel} />
           </button>
         </div>

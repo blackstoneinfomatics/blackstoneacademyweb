@@ -4,10 +4,10 @@
 
 import React, { useState } from "react";
 
-import RaiseTicketsContent from "./raise-tickets/page";
+import RaiseTicketsContent from "./raise-tickets/RaiseTicketsContent";
 import AdminHeader from "../../components/AdminHeader";
 import BaseLayout4 from "../../components/BaseLayout4";
-import ReceivedTicketsContent from "./received-tickets/page";
+import ReceivedTicketsContent from "./received-tickets/ReceivedTicketsContent";
 
 export default function TicketsPage() {
   const [activeTab, setActiveTab] = useState<"received" | "raised">("received");
