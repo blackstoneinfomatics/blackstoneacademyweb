@@ -111,12 +111,11 @@ const SidebarItems: SidebarItem[] = [
     name: "Messages",
     href: "/modules/users/admin-main/ui/messagess",
     icon: LuMessagesSquare,
-    subItems: [
-      {
-        name: "Tickets",
-        href: "/modules/users/admin-main/ui/tickets",
-        // icon: LuTicketsPlane,
-      },]
+    },
+  {
+    name: "Tickets",
+    href: "/modules/users/admin-main/ui/tickets",
+    icon: LuTicketsPlane,
     },
   {
     name: "Updates",

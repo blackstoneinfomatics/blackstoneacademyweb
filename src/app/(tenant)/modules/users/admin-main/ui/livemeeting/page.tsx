@@ -1,37 +1,37 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import { JitsiMeeting } from "@jitsi/react-sdk";
 import axios from "axios";
-import BaseLayout3 from "@/app/(tenant)/modules/users/supervisor/components/BaseLayout3";
 import { useSearchParams } from "next/navigation";
 import AdminHeader from "../../components/AdminHeader";
 import BaseLayout4 from "../../components/BaseLayout4";
 import { AppApiEndpoints } from "@/app/_components/contents/api-endpoints";
-interface Attendance {
-  id: string | null;
-  studentId: string;
-  name: string;
-  startTime: string | null;
-  endTime: string | null;
-  joined: boolean;
-  joinTime: string;
-  leaveTime: string;
-}
+import MeetingAttendanceSummary from "@/app/_components/MeetingAttendanceSummary";
+import {
+  createMeetingAttendanceTracker,
+  getMeetingEndTimestamp,
+  getMeetingMinutesErrorMessage,
+  getMeetingRoster,
+  getMeetingRosterAttendance,
+  getTrackedMeetingAttendance,
+  getUnlistedMeetingAttendees,
+  recordMeetingParticipantJoined,
+  recordMeetingParticipantLeft,
+} from "@/app/utils/meeting-attendance";
+import type { MeetingAttendanceTracker, MeetingRosterPerson } from "@/app/utils/meeting-attendance";
 
 interface Admin {
   adminId: string;
   adminName: string;
   adminEmail: string;
   adminRole: string;
+  attendanceStatus?: string;
+  attendee?: string;
 }
 
-interface Teacher {
-  teacherId: string;
-  teacherName: string;
-  teacherEmail: string;
+interface Teacher extends MeetingRosterPerson {
   attendee?: string;
-  _id: string;
 }
 
 interface Meeting {
@@ -39,10 +39,18 @@ interface Meeting {
   meetingName: string;
   meetingId: string;
   admin: Admin;
+  organizer?: {
+    organizerId?: string;
+    organizerName?: string;
+    organizerEmail?: string;
+    attendanceStatus?: string;
+    attendee?: string;
+  };
+  participants?: MeetingRosterPerson[] | MeetingRosterPerson;
   selectedDate: string;
   startTime: string;
   endTime: string;
-  teacher: Teacher[];
+  teacher: Teacher[] | Teacher;
   description: string;
   meetingStatus: string;
   status: string;
@@ -53,19 +61,49 @@ interface Meeting {
   __v: number;
 }
 
+type MeetingRecord = Meeting | { data: Meeting };
+type MeetingGroup =
+  | MeetingRecord
+  | { meetingId?: string; records: MeetingRecord[] };
+type MeetingListResponse =
+  | MeetingGroup[]
+  | {
+      data?: { meetings?: MeetingGroup[] } | MeetingGroup[];
+      meetings?: MeetingGroup[];
+    };
+
 export default function Page() {
   const [startTime, setStartTime] = useState<string | null>(null);
   const [endTime, setEndTime] = useState<string | null>(null);
   const [classData, setClassData] = useState<Meeting | null>(null);
   const [roomName, setRoomName] = useState("");
-  const [attendance, setAttendance] = useState<Attendance[]>([]);
-  const attendanceRef = useRef(attendance);
+  const [meetingLoadError, setMeetingLoadError] = useState<string | null>(null);
+  const [attendance, setAttendance] = useState<MeetingAttendanceTracker[]>([]);
+  const [meetingStartedAtMs, setMeetingStartedAtMs] = useState<number | null>(null);
+  const [meetingEndedAtMs, setMeetingEndedAtMs] = useState<number | null>(null);
+  const [hasJoinedMeeting, setHasJoinedMeeting] = useState(false);
+  const [meetingEndCheck, setMeetingEndCheck] = useState(0);
+  const [meetingUpdateError, setMeetingUpdateError] = useState<string | null>(
+    null,
+  );
   const seacrh = useSearchParams();
   const meetingId = seacrh.get("meetingId");
   const [meetingUpdate, setMeetingUpdate] = useState(false);
+  const [currentUser, setCurrentUser] = useState({
+    name: "Guest",
+    id: "UNKNOWN",
+    email: "guest@alfurqan.com",
+    role: "guest",
+  });
 
   useEffect(() => {
+    if (!meetingId) {
+      setMeetingLoadError("Meeting ID is missing.");
+      return;
+    }
+
     const fetchClassData = async () => {
+      setMeetingLoadError(null);
       try {
         const token =
           typeof window !== "undefined"
@@ -73,12 +111,12 @@ export default function Page() {
             : null;
         if (!token) {
           console.error("❌ AdminAuthToken not found");
+          setMeetingLoadError("Please sign in again to join this meeting.");
           return;
         }
 
-        // Use correct query string and expect array response
-        const response = await axios.get<Meeting[]>(
-          `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.ADMIN_MEETING.GET}?meetingId=${meetingId}`,
+        const response = await axios.get<MeetingListResponse>(
+          `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.MEETING.GET_SUPERVISOR_MEETING}`,
           {
             headers: {
               "Content-Type": "application/json",
@@ -87,59 +125,169 @@ export default function Page() {
           },
         );
 
-        if (response.data && response.data.length > 0) {
-          // Use the first meeting for general info
-          setClassData(response.data[0]);
-          setRoomName(response.data[0].meetingId);
-
-          // Flatten all teachers from all meetings
-          const teacherAttendance = response.data.flatMap((meeting) =>
-            meeting.teacher.map((teacher: Teacher) => ({
-              id: null,
-              studentId: teacher.teacherId,
-              name: teacher.teacherName,
-              startTime: null,
-              endTime: null,
-              joined: false,
-              joinTime: "",
-              leaveTime: "",
-            })),
+        const payload = response.data;
+        const meetingGroups = Array.isArray(payload)
+          ? payload
+          : Array.isArray(payload.data)
+            ? payload.data
+            : payload.data?.meetings ?? payload.meetings ?? [];
+        const getMeetingRecords = (group: MeetingGroup): Meeting[] => {
+          const records = "records" in group ? group.records : [group];
+          return records.map((record) =>
+            "data" in record ? record.data : record,
           );
+        };
+        const requestedId = meetingId.trim().toLowerCase();
+        const matchingGroup = meetingGroups.find((group) => {
+          const groupMeetingId =
+            "meetingId" in group ? group.meetingId?.trim().toLowerCase() : "";
+          const records = getMeetingRecords(group);
+          return (
+            groupMeetingId === requestedId ||
+            records.some(
+              (record) =>
+                record.meetingId?.trim().toLowerCase() === requestedId ||
+                record._id?.trim().toLowerCase() === requestedId,
+            )
+          );
+        });
+        const meetingRecords = matchingGroup
+          ? getMeetingRecords(matchingGroup)
+          : [];
+        const meeting =
+          meetingRecords.find(
+            (record) =>
+              record.meetingId?.trim().toLowerCase() === requestedId ||
+              record._id?.trim().toLowerCase() === requestedId,
+          ) ??
+          meetingRecords[0] ??
+          (matchingGroup && !("records" in matchingGroup)
+            ? matchingGroup
+            : undefined);
 
-          setAttendance(teacherAttendance);
-        } else {
+        if (!meeting) {
           setClassData(null);
+          setRoomName("");
+          setMeetingLoadError("Meeting details could not be found.");
+          return;
         }
+
+        const teachers = Array.isArray(meeting.teacher)
+          ? meeting.teacher
+          : meeting.teacher
+            ? [meeting.teacher]
+            : [];
+        const resolvedMeetingId =
+          meeting.meetingId ||
+          (matchingGroup && "meetingId" in matchingGroup
+            ? matchingGroup.meetingId
+            : "") ||
+          meeting._id ||
+          meetingId;
+        const meetingDetails = {
+          ...meeting,
+          meetingId: resolvedMeetingId,
+          teacher: teachers,
+        };
+        setClassData(meetingDetails);
+        setRoomName(resolvedMeetingId);
+        setMeetingStartedAtMs(null);
+        setMeetingEndedAtMs(null);
+        setHasJoinedMeeting(false);
+        setAttendance(
+          createMeetingAttendanceTracker(getMeetingRoster(meetingDetails)),
+        );
       } catch (err) {
-        console.log("Error loading class details:", err);
+        console.error("Error loading class details:", err);
+        setMeetingLoadError("Unable to load meeting details. Please try again.");
       }
     };
 
     fetchClassData();
-  }, []);
+  }, [meetingId]);
+
   useEffect(() => {
-    attendanceRef.current = attendance;
-  }, [attendance]);
+    const endTimestamp = getMeetingEndTimestamp(
+      classData?.selectedDate,
+      classData?.endTime,
+    );
+    if (endTimestamp === null || endTimestamp <= Date.now()) return;
+
+    const timeout = window.setTimeout(
+      () => setMeetingEndCheck((check) => check + 1),
+      Math.min(endTimestamp - Date.now() + 1, 2147483647),
+    );
+    return () => window.clearTimeout(timeout);
+  }, [classData?.selectedDate, classData?.endTime, meetingEndCheck]);
 
   // Function to handle API update
   const handleMeetingMinutesUpdate = async () => {
     console.log("\uD83D\uDCCC Submit clicked");
-    let duration = "";
-    if (startTime && endTime) {
-      duration = calculateDuration(startTime, endTime);
-    } else {
+    setMeetingUpdateError(null);
+    const actualMeetingDurationMs =
+      meetingStartedAtMs === null
+        ? 0
+        : Math.max(
+            0,
+            (meetingEndedAtMs ?? Date.now()) - meetingStartedAtMs,
+          );
+    const actualDurationMinutes = Math.floor(actualMeetingDurationMs / 60000);
+    const duration =
+      meetingStartedAtMs !== null
+        ? `${Math.floor(actualDurationMinutes / 60)}h ${actualDurationMinutes % 60}m`
+        : startTime && endTime
+          ? calculateDuration(startTime, endTime)
+          : "";
+
+    if (!startTime || !endTime) {
       console.warn("Missing start or end time for duration calculation");
+    } else {
+      console.log("Actual elapsed meeting duration:", duration);
+    }
+
+    const roster = getMeetingRoster(classData);
+    const organizer = roster.find((person) => person.isOrganizer);
+    const participants = roster.filter((person) => !person.isOrganizer);
+    if (participants.some((person) => !person.participantId)) {
+      setMeetingUpdateError(
+        "A meeting participant is missing their participant ID.",
+      );
+      return;
     }
 
     const payload = {
-      duration: duration,
+      duration,
       meetingStatus: "Completed",
-      teacher: attendance.map((a) => ({
-  teacherId: a.studentId,
-  teacherName: a.name,
-  attendee: a.leaveTime ? "present" : "present", // joined = present
-})),
-
+      teacher: participants.map((person) => ({
+        teacherId: person.participantId,
+        teacherName: person.name,
+        attendee: getMeetingRosterAttendance(
+          person,
+          attendance,
+          meetingEndedAtMs,
+          actualMeetingDurationMs,
+        ).attendanceStatus,
+      })),
+      organizer: getMeetingRosterAttendance(
+        organizer || {
+          key: "organizer:unknown",
+          participantId: "",
+          name: "Organizer",
+          isOrganizer: true,
+        },
+        attendance,
+        meetingEndedAtMs,
+        actualMeetingDurationMs,
+      ),
+      participants: participants.map((person) => ({
+          participantId: person.participantId,
+          ...getMeetingRosterAttendance(
+            person,
+            attendance,
+            meetingEndedAtMs,
+            actualMeetingDurationMs,
+          ),
+        })),
     };
 
     try {
@@ -149,11 +297,12 @@ export default function Page() {
           : null;
       if (!token) {
         console.error("AdminAuthToken not found");
+        setMeetingUpdateError("Please sign in again before saving meeting minutes.");
         return;
       }
 
       const response = await fetch(
-        `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.ADMIN_MEETING.UPDATE_ADMIN}/${meetingId}`,
+        `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.MEETING_MINUTES.UPDATE_MINUTES}/${meetingId}`,
         {
           method: "PUT",
           headers: {
@@ -166,7 +315,8 @@ export default function Page() {
       console.log("pay", payload);
 
       if (!response.ok) {
-        throw new Error("Failed to update meeting minutes");
+        const errorDetails = await response.text();
+        throw new Error(getMeetingMinutesErrorMessage(errorDetails, response.status));
       }
 
       const result = await response.json();
@@ -175,6 +325,9 @@ export default function Page() {
       setMeetingUpdate(false); // close modal
     } catch (error) {
       console.error(" Error updating meeting minutes:", error);
+      setMeetingUpdateError(
+        error instanceof Error ? error.message : "Failed to update meeting minutes.",
+      );
     }
   };
   const calculateDuration = (startTime: string, endTime: string): string => {
@@ -196,9 +349,12 @@ export default function Page() {
 
   const getCurrentUserInfo = () => {
     // Admin
-    const adminId = localStorage.getItem("AdminId");
-    const adminName = localStorage.getItem("AdminName");
-    const adminEmail = localStorage.getItem("AdminEmail");
+    const adminId =
+      localStorage.getItem("AdminPortalId") || localStorage.getItem("AdminId");
+    const adminName =
+      localStorage.getItem("AdminPortalName") || localStorage.getItem("AdminName");
+    const adminEmail =
+      localStorage.getItem("AdminPortalEmail") || localStorage.getItem("AdminEmail");
 
     if (adminId && adminName) {
       return {
@@ -274,7 +430,34 @@ export default function Page() {
     };
   };
 
-  const currentUser = getCurrentUserInfo();
+  useEffect(() => {
+    setCurrentUser(getCurrentUserInfo());
+  }, []);
+
+  const meetingRoster = getMeetingRoster(classData);
+  const meetingEndTimestamp = getMeetingEndTimestamp(
+    classData?.selectedDate,
+    classData?.endTime,
+  );
+  const meetingHasEnded =
+    meetingEndTimestamp !== null && Date.now() > meetingEndTimestamp;
+  const meetingJoinBlocked = meetingHasEnded && !hasJoinedMeeting;
+  const actualMeetingDurationMs =
+    meetingStartedAtMs === null
+      ? 0
+      : Math.max(
+          0,
+          (meetingEndedAtMs ?? Date.now()) - meetingStartedAtMs,
+        );
+  const organizer = meetingRoster.find((person) => person.isOrganizer) ?? {
+    key: "organizer:unknown",
+    participantId: "",
+    name: "Organizer",
+    isOrganizer: true,
+  };
+  const participantRoster = meetingRoster.filter((person) => !person.isOrganizer);
+  const unlistedAttendees = getUnlistedMeetingAttendees(meetingRoster, attendance);
+
   return (
     <BaseLayout4>
       <AdminHeader
@@ -293,6 +476,11 @@ export default function Page() {
                   <h2 className="font-semibold text-black text-[18px] px-3 dark:text-white">
                     {classData?.meetingName}
                   </h2>
+                  {meetingLoadError && (
+                    <p className="px-3 text-sm text-red-600" role="alert">
+                      {meetingLoadError}
+                    </p>
+                  )}
 
                   {/* Info Row */}
                   <div className="mt-2 flex flex-wrap items-center gap-4 px-3">
@@ -348,7 +536,14 @@ export default function Page() {
 
                 {/* Jitsi Video Box */}
                 <div className="flex-1 min-w-0 w-full h-[50vh] md:h-[60vh] rounded-md overflow-hidden shadow-inner border border-gray-300">
-                  {roomName && (
+                  {meetingJoinBlocked ? (
+                    <div
+                      role="alert"
+                      className="flex h-full items-center justify-center p-4 text-center text-sm text-red-600"
+                    >
+                      This meeting has already ended.
+                    </div>
+                  ) : roomName ? (
                     <JitsiMeeting
                       userInfo={{
                         displayName: `${currentUser.name} | ID : ${currentUser.id}`,
@@ -379,59 +574,61 @@ export default function Page() {
                         ],
                       }}
                       onApiReady={(externalApi) => {
-                        // ✅ Handle Participant Joined
                         externalApi.addListener(
                           "participantJoined",
                           (event) => {
-                            const joinTime = new Date().toLocaleTimeString([], {
+                            const joinedAtMs = Date.now();
+                            const joinTime = new Date(
+                              joinedAtMs,
+                            ).toLocaleTimeString([], {
                               hour: "2-digit",
                               minute: "2-digit",
                               hour12: true,
                             });
-
-                            const name = event.displayName || "Guest";
-
-                            setAttendance((prev) => {
-                              // prevent duplicate
-                              const exists = prev.some(
-                                (a) => a.id === event.id,
-                              );
-                              if (exists) return prev;
-
-                              return [
-                                ...prev,
-                                {
-                                  id: event.id,
-                                  studentId: event.id, // use jitsi id
-                                  name: name,
-                                  startTime: null,
-                                  endTime: null,
-                                  joined: true,
-                                  joinTime,
-                                  leaveTime: "",
-                                },
-                              ];
-                            });
+                            setAttendance((prev) =>
+                              recordMeetingParticipantJoined(
+                                prev,
+                                event.id,
+                                event.displayName || "Guest",
+                                joinTime,
+                                joinedAtMs,
+                              ),
+                            );
                           },
                         );
 
-                        // 🔴 Handle Participant Left
-                          externalApi.addListener("participantLeft", (event) => {
-                          const leaveTime = new Date().toLocaleTimeString([], {
+                        externalApi.addListener("participantLeft", (event) => {
+                          const leftAtMs = Date.now();
+                          const leaveTime = new Date(leftAtMs).toLocaleTimeString([], {
                             hour: "2-digit",
                             minute: "2-digit",
                             hour12: true,
                           });
-
                           setAttendance((prev) =>
-                            prev.map((a) =>
-                              a.id === event.id ? { ...a, leaveTime } : a,
+                            recordMeetingParticipantLeft(
+                              prev,
+                              event.id,
+                              leaveTime,
+                              leftAtMs,
                             ),
                           );
                         });
 
-                        // 🎥 Host/teacher Joined Call
                         externalApi.addListener("videoConferenceJoined", () => {
+                          setHasJoinedMeeting(true);
+                          const joinedAtMs = Date.now();
+                          setMeetingStartedAtMs(joinedAtMs);
+                          const localUserId =
+                            localStorage.getItem("AdminPortalId") ||
+                            localStorage.getItem("AdminId") ||
+                            currentUser.id;
+                          const localUserName =
+                            localStorage.getItem("AdminPortalName") ||
+                            localStorage.getItem("AdminName") ||
+                            currentUser.name;
+                          const localUserKey =
+                            localUserId ||
+                            `local:${localUserName.trim().toLowerCase()}`;
                           const startCallTime = new Date().toLocaleTimeString(
                             [],
                             {
@@ -443,8 +640,32 @@ export default function Page() {
 
                           console.log("Call started at", startCallTime);
                           setStartTime(startCallTime);
+                          setAttendance((prev) =>
+                            recordMeetingParticipantJoined(
+                              prev,
+                              localUserKey,
+                              localUserId
+                                ? `${localUserName} | ID : ${localUserId}`
+                                : localUserName,
+                              startCallTime,
+                              joinedAtMs,
+                            ),
+                          );
                         });
                         externalApi.addListener("videoConferenceLeft", () => {
+                          setHasJoinedMeeting(false);
+                          const endedAtMs = Date.now();
+                          const localUserId =
+                            localStorage.getItem("AdminPortalId") ||
+                            localStorage.getItem("AdminId") ||
+                            currentUser.id;
+                          const localUserName =
+                            localStorage.getItem("AdminPortalName") ||
+                            localStorage.getItem("AdminName") ||
+                            currentUser.name;
+                          const localUserKey =
+                            localUserId ||
+                            `local:${localUserName.trim().toLowerCase()}`;
                           const startCallTime = new Date().toLocaleTimeString(
                             [],
                             {
@@ -454,6 +675,16 @@ export default function Page() {
                             },
                           );
                           setEndTime(startCallTime);
+                          setAttendance((prev) =>
+                            recordMeetingParticipantLeft(
+                              prev,
+                              localUserKey,
+                              startCallTime,
+                              endedAtMs,
+                            ),
+                          );
+                          setMeetingEndedAtMs(endedAtMs);
+                          setMeetingUpdateError(null);
                           setMeetingUpdate(true);
                         });
                       }}
@@ -463,7 +694,7 @@ export default function Page() {
                         iframeRef.style.width = "100%";
                       }}
                     />
-                  )}
+                  ) : null}
                 </div>
               </div>
             </div>
@@ -479,36 +710,57 @@ export default function Page() {
             <h2 className="text-lg font-semibold text-gray-800 dark:text-[#fff]">
               Update Meeting Minutes
             </h2>
+            {meetingUpdateError && (
+              <p className="text-sm text-red-600" role="alert">
+                {meetingUpdateError}
+              </p>
+            )}
 
             {/* Content */}
             <div className="flex flex-col md:flex-row gap-6">
-              {/* Attendees List */}
-              <div className="md:w-1/2 border border-[#343434] rounded-lg p-4 h-72 overflow-y-auto">
-                <h3 className="text-base font-medium text-gray-700 mb-2 dark:text-[#fff]">
-                  Attendees:
+              <div className="md:w-1/2 border border-[#343434] rounded-lg p-4 h-72 overflow-y-auto space-y-3">
+                <h3 className="text-base font-medium text-gray-700 dark:text-[#fff]">
+                  Attendance:
                 </h3>
-                <ul className="list-disc list-inside text-sm text-gray-800 space-y-1 dark:text-[#fff]">
-                  {attendance
-                    .filter((a) => a.joined)
-                    .map((a) => {
-                      const status = a.leaveTime ? (
-                        <span className="text-gray-600">
-                          🚪 Left at {a.leaveTime}
-                        </span>
-                      ) : (
-                        <span className="text-green-600">
-                          ✅ Joined at {a.joinTime}
-                        </span>
-                      );
-
-                      return (
-                        <li key={a.id}>
-                          <span className="font-medium">{a.name}</span> –{" "}
-                          {status}
-                        </li>
-                      );
-                    })}
-                </ul>
+                <MeetingAttendanceSummary
+                  label={`Organizer - ${organizer.name}`}
+                  value={getMeetingRosterAttendance(
+                    organizer,
+                    attendance,
+                    meetingEndedAtMs,
+                    actualMeetingDurationMs,
+                  )}
+                />
+                {participantRoster.length > 0 || unlistedAttendees.length > 0 ? (
+                  <>
+                    {participantRoster.map((person) => (
+                      <MeetingAttendanceSummary
+                        key={person.key}
+                        label={`Participant - ${person.name}`}
+                        value={getMeetingRosterAttendance(
+                          person,
+                          attendance,
+                          meetingEndedAtMs,
+                          actualMeetingDurationMs,
+                        )}
+                      />
+                    ))}
+                    {unlistedAttendees.map((attendee) => (
+                      <MeetingAttendanceSummary
+                        key={`attendee:${attendee.id || attendee.studentId}`}
+                        label={`Attendee - ${attendee.name}`}
+                        value={getTrackedMeetingAttendance(
+                          attendee,
+                          meetingEndedAtMs,
+                        )}
+                      />
+                    ))}
+                  </>
+                ) : (
+                  <p className="text-sm text-gray-500 dark:text-gray-300">
+                    No participants in this meeting.
+                  </p>
+                )}
               </div>
 
               {/* Meeting Minutes Textarea */}

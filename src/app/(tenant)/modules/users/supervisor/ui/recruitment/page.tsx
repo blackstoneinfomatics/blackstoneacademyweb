@@ -14,6 +14,7 @@ import { ImAttachment } from "react-icons/im";
 import BaseLayout3 from "@/app/(tenant)/modules/users/supervisor/components/BaseLayout3";
 import axios from "axios";
 import { pdfjs } from "react-pdf";
+import { createPortal } from "react-dom";
 import Pagination from "@/components/Pagination";
 
 import SupervisorHeader from "../../components/supervisorHeader";
@@ -26,28 +27,160 @@ import SuccessPopup from "../../components/successPopup";
 import FailedPopup from "../../components/failedPopup";
 import { getSocket } from "@/app/utils/socket";
 import { AppApiEndpoints } from "@/app/_components/contents/api-endpoints";
+import InterviewScheduleForm from "./InterviewScheduleForm";
+import InterviewForm from "./InterviewReScheduleForm";
+import RescheduleDetailsModal from "./RescheduleDetailsModal";
+import EditScheduledApplicantForm, {
+  type ScheduledApplicantUpdate,
+} from "./EditScheduledApplicantForm";
+import ShortlistedApplicantDetailsModal from "./ShortlistedApplicantDetailsModal";
+import ApprovedApplicantDetailsModal from "./ApprovedApplicantDetailsModal";
+import RejectedApplicantDetailsModal from "./RejectedApplicantDetailsModal";
+import WaitingApplicantDetailsModal from "./WaitingApplicantDetailsModal";
+import ScheduledDetailsModal from "./ScheduledDetailsModal";
 
 interface Applicant {
   _id: string;
+  tenantId?: string;
+  candidateId?: string;
   candidateFirstName: string;
   candidateLastName: string;
   applicationDate: string;
   candidateEmail: string;
   candidatePhoneNumber: number;
+  phoneCountryCode?: string;
 
   candidateCountry: string;
   candidateCity: string;
-  positionApplied: string;
+  position: string;
+  positionApplied?: string;
   currency: string;
-  expectedSalary: string;
-  preferedWorkingHours: string;
-  uploadResume: string;
-  comments: string;
+  expectedSalary: number | string;
+  preferedWorkingHours?: string;
+  uploadResume: string | UploadResume;
+  comments?: string;
   applicationStatus: string;
-  status: string;
-  createdDate: string;
-  createdBy: string;
-  level: string;
+  status?: string;
+  createdDate?: string;
+  createdBy?: string;
+  level?: string;
+  currentSalary?: number | string;
+  currentCTC?: number | string;
+  experience?: number | string;
+  gender?: string;
+  dateOfBirth?: string;
+  address?: string;
+  highestQualification?: string;
+  specialization?: string;
+  university?: string;
+  completionYear?: number | string;
+  experienceType?: string;
+  teachingExperience?: number | string;
+  previousInstitutionName?: string;
+  previousDesignation?: string;
+  skills?: string;
+  technicalSkills?: string[];
+  teachingSkills?: string[];
+  languages?: string[];
+  languageProficiency?: string[];
+  professionalExperience?: ProfessionalExperience[];
+  interviewSchedule?: InterviewSchedule;
+  rescheduleReason?: string;
+  interviewMode?: string;
+  __v?: number;
+  employmentType?: string;
+  salaryType?: string;
+  shortlistedBy?: string;
+  teachingMode?: string | string[];
+  availableWorkingDays?: string[];
+  joiningAvailability?: string;
+  preferedWorkingDays?: string;
+  quranReading?: string;
+  tajweed?: string;
+  arabicSpeaking?: string;
+  arabicWriting?: string;
+  englishSpeaking?: string;
+  interviewDate?: string;
+  interviewScheduledDate?: string;
+  scheduledDate?: string;
+  previousDate?: string;
+  previousInterviewDate?: string;
+  previousInterviewDateTime?: string;
+  newDate?: string;
+  newInterviewDate?: string;
+  rescheduledDate?: string;
+  interviewTime?: string;
+  time?: string;
+  previousTime?: string;
+  previousInterviewTime?: string;
+  previousInterviewMode?: string;
+  previousInterviewPlatform?: string;
+  newTime?: string;
+  newInterviewTime?: string;
+  rescheduledTime?: string;
+  rescheduledBy?: string;
+  rescheduledAt?: string;
+  platform?: string;
+  interviewLink?: string;
+  interviewmeetinglink?: string;
+  link?: string;
+  shortlistedDate?: string;
+  shortlistedAt?: string;
+  changeHistory?: ApplicantChangeHistory[];
+  approvedDate?: string;
+  approvedAt?: string;
+  joinDate?: string;
+  rejectedDate?: string;
+  rejectedAt?: string;
+  interviewMarks?: number | string;
+  waitingSince?: string;
+  supervisor?: {
+    dateOfBirth?: string;
+    address?: string;
+    highestQualification?: string;
+    specialization?: string;
+    university?: string;
+    completionYear?: number | string;
+    experienceType?: string;
+    teachingExperience?: number | string;
+    previousInstitutionName?: string;
+    previousDesignation?: string;
+    supervisorId?: string;
+    supervisorName?: string;
+    supervisorEmail?: string;
+    supervisorRole?: string;
+  };
+}
+interface ApplicantChangeHistory {
+  field?: string;
+  oldValue?: string;
+  newValue?: string;
+  changedBy?: string;
+  changedAt?: string;
+}
+interface InterviewSchedule {
+  _id?: string;
+  recruitmentId?: string;
+  tenantId?: string;
+  candidateId?: string;
+  candidateFirstName?: string;
+  position?: string;
+  teachingExperience?: number | string;
+  interviewDate?: string;
+  interviewTime?: string;
+  interviewPlatform?: string;
+  interviewMode?: string;
+  interviewmeetinglink?: string;
+  rescheduleReason?: string;
+  previousInterviewDate?: string;
+  previousInterviewTime?: string;
+  previousInterviewMode?: string;
+  previousInterviewPlatform?: string;
+  rescheduledBy?: string;
+  rescheduledAt?: string;
+  createdAt?: string;
+  updatedAt?: string;
+  __v?: number;
 }
 interface ProfessionalExperience {
   jobRole: string;
@@ -65,36 +198,77 @@ interface UploadResume {
 }
 
 interface ApiResponse {
+  tenantId?: string;
+  candidateId?: string;
   candidateFirstName: string;
   candidateLastName: string;
   applicationDate: string;
   candidateEmail: string;
   candidatePhoneNumber: number;
+  phoneCountryCode?: string;
   candidateCountry: string;
   candidateCity: string;
-  positionApplied: string;
+  position: string;
+  positionApplied?: string;
   currency: string;
   gender: string;
-  expectedSalary: string;
-  preferedWorkingHours: string;
-  uploadResume: UploadResume;
-  comments: string;
-  preferedWorkingDays: string;
-  quranReading: string;
-  tajweed: string;
-  arabicSpeaking: string;
-  arabicWriting: string;
-  englishSpeaking: string;
-  overallRating: number;
+  dateOfBirth?: string;
+  address?: string;
+  highestQualification?: string;
+  specialization?: string;
+  university?: string;
+  completionYear?: number | string;
+  experienceType?: string;
+  teachingExperience?: number | string;
+  previousInstitutionName?: string;
+  previousDesignation?: string;
+  currentSalary?: number | string;
+  expectedSalary: number | string;
+  preferedWorkingHours?: string;
+  uploadResume: UploadResume | string;
+  comments?: string;
+  preferedWorkingDays?: string;
+  quranReading?: string;
+  tajweed?: string;
+  arabicSpeaking?: string;
+  arabicWriting?: string;
+  englishSpeaking?: string;
+  overallRating?: number;
   applicationStatus: string;
-  professionalExperience: ProfessionalExperience[];
-  skills: string;
+  professionalExperience?: ProfessionalExperience[];
+  skills?: string;
+  technicalSkills?: string[];
+  teachingSkills?: string[];
+  languages?: string[];
+  languageProficiency?: string[];
+  experience?: number | string;
+  employmentType?: string;
+  salaryType?: string;
+  shortlistedBy?: string;
+  teachingMode?: string | string[];
+  availableWorkingDays?: string[];
+  joiningAvailability?: string;
+  interviewSchedule?: InterviewSchedule;
+  currentCTC?: number | string;
   status: string;
-  createdDate: string;
-  createdBy: string;
+  createdDate?: string;
+  createdBy?: string;
+  shortlistedDate?: string;
+  shortlistedAt?: string;
+  changeHistory?: ApplicantChangeHistory[];
   _id: string;
-  __v: number;
+  __v?: number;
   supervisor?: { // Add this if it exists in your response
+    dateOfBirth?: string;
+    address?: string;
+    highestQualification?: string;
+    specialization?: string;
+    university?: string;
+    completionYear?: number | string;
+    experienceType?: string;
+    teachingExperience?: number | string;
+    previousInstitutionName?: string;
+    previousDesignation?: string;
     supervisorId?: string;
     supervisorName?: string;
     supervisorEmail?: string;
@@ -112,6 +286,13 @@ const items = Array.from({ length: 100 }, (_, i) => ({
   id: i + 1,
   name: `Item ${i + 1}`,
 }));
+
+function formatExperience(value?: number | string): number | string | undefined {
+  if (value == null || value === "") return value;
+  const numericValue = Number(value);
+  if (!Number.isFinite(numericValue)) return value;
+  return Number(numericValue.toFixed(1));
+}
 
 const RadioOption: React.FC<RadioOptionProps> = ({
   label,
@@ -182,7 +363,6 @@ const createBlobUrlFromData = (resumeData: any, applicantId: string) => {
   }
 };
 
-// Cleanup function to revoke all blob URLs
 function cleanupBlobUrls(): void {
   blobUrlCache.forEach((url) => {
     try {
@@ -320,13 +500,17 @@ function getResumeBlobUrl(
 }
 
 export default function ApplicantsPage() {
-  const [activeTab, setActiveTab] = useState("All");
+  const [activeTab, setActiveTab] = useState("New Application");
   const [selectedApplicant, setSelectedApplicant] = useState<Applicant | null>(
     null
   );
   const [parsedSkills, setParsedSkills] = useState<string[]>([]);
 
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [actionMenuPosition, setActionMenuPosition] = useState<{
+    top: number;
+    left: number;
+  } | null>(null);
   const [Applicantbyid, setApplicantbyid] = useState<ApiResponse | null>(null);
   const [resumeImages, setResumeImages] = useState<string | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
@@ -353,12 +537,24 @@ export default function ApplicantsPage() {
   const [searchText, setSearchText] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
-  const [positionApplied, setPositionApplied] = useState("");
+  const [position, setPosition] = useState("");
   const [applicationStatus, setApplicationStatus] = useState("");
   const [selectedDays, setSelectedDays] = useState<string[]>([]);
   const [workingDays, setWorkingDays] = useState(""); // final formatted result
   const [preferredWorkingHours, setPreferredWorkingHours] = useState("");
   const [expectedSalary, setExpectedSalary] = useState("");
+  const [scheduleApplicant, setScheduleApplicant] = useState<Applicant | null>(null);
+  const [editingScheduledApplicant, setEditingScheduledApplicant] =
+    useState<ApiResponse | null>(null);
+  const [isUpdatingScheduledApplicant, setIsUpdatingScheduledApplicant] =
+    useState(false);
+  const [interviewDate, setInterviewDate] = useState("");
+  const [interviewTime, setInterviewTime] = useState("");
+  const [interviewMode, setInterviewMode] = useState("online");
+  const [interviewPlatform, setInterviewPlatform] = useState("Google Meet");
+  const [rescheduleReason, setRescheduleReason] = useState("");
+  const [isSchedulingInterview, setIsSchedulingInterview] = useState(false);
+  const [isReschedulingInterview, setIsReschedulingInterview] = useState(false);
 
   // State for dynamic filter options
   const [positionOptions, setPositionOptions] = useState<string[]>([
@@ -378,7 +574,6 @@ export default function ApplicantsPage() {
   const extractSkills = (rawText: string): string[] => {
     // Only keep content before "Accomplishments" or "Certifications"
     const relevantSection = rawText.split(/Accomplishments|Certifications/i)[0];
-    // Match all bullet point items (• React, etc.)
     const matches = relevantSection.match(/•\s*[^•\n]+/g);
     const skills = matches
       ? matches
@@ -425,7 +620,7 @@ export default function ApplicantsPage() {
       const uniquePositions = Array.from(
         new Set(
           applicantsList
-            .map((a: any) => a.positionApplied)
+            .map((a: any) => a.position)
             .filter((x: any): x is string => typeof x === "string")
         )
       ) as string[];
@@ -443,7 +638,6 @@ export default function ApplicantsPage() {
     }
   };
 
-  // On mount, fetch all applicants
   useEffect(() => {
     fetchApplicants();
   }, []);
@@ -464,12 +658,11 @@ export default function ApplicantsPage() {
   }
 };
 
-  // When Reset is clicked, clear filters and fetch all applicants
   const handleResetFilter = () => {
     setSearchText("");
     setFromDate("");
     setToDate("");
-    setPositionApplied("");
+    setPosition("");
     setApplicationStatus("");
     fetchApplicants();
   };
@@ -477,9 +670,9 @@ export default function ApplicantsPage() {
   // When dropdowns change, fetch filtered applicants immediately
   const handlePositionChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const value = e.target.value;
-    setPositionApplied(value);
+    setPosition(value);
     fetchApplicants({
-      ...(value ? { positionApplied: value } : {}),
+      ...(value ? { position: value } : {}),
       ...(applicationStatus ? { applicationStatus } : {}),
       ...(searchText ? { searchText } : {}),
       ...(fromDate && toDate
@@ -491,7 +684,7 @@ export default function ApplicantsPage() {
     const value = e.target.value;
     setApplicationStatus(value);
     fetchApplicants({
-      ...(positionApplied ? { positionApplied } : {}),
+      ...(position ? { position } : {}),
       ...(value ? { applicationStatus: value } : {}),
       ...(searchText ? { searchText } : {}),
       ...(fromDate && toDate
@@ -509,7 +702,7 @@ export default function ApplicantsPage() {
       params["dateRange.from"] = fromDate;
       params["dateRange.to"] = toDate;
     }
-    if (positionApplied) params.positionApplied = positionApplied;
+    if (position) params.position = position;
     if (applicationStatus) params.applicationStatus = applicationStatus;
     fetchApplicants(params);
   };
@@ -547,7 +740,106 @@ export default function ApplicantsPage() {
     };
   }, []);
 
-  const tabs = ["All", "New Application", "Shortlisted", "Rejected", "Waiting"];
+  const tabs = ["New Application", "Schedule", "Reschedule", "Shortlisted", "Approved", "Rejected", "Waiting"];
+
+  const applicantStageStatuses: Record<string, string[]> = {
+    "New Application": ["NEWAPPLICATION", "NEWAPPLICANT"],
+    Schedule: ["SCHEDULED", "SCHEDULE", "INTERVIEWSCHEDULED"],
+    Reschedule: ["RESCHEDULED", "RESCHEDULE", "INTERVIEWRESCHEDULED"],
+    Shortlisted: ["SHORTLISTED"],
+    Approved: ["APPROVED"],
+    Rejected: ["REJECTED"],
+    Waiting: ["WAITING"],
+  };
+
+  const applicantStageColumns: Record<string, string[]> = {
+    "New Application": [
+      "Applicant Name",
+      "Application Date",
+      "Position",
+      "Current CTC",
+      "Experience",
+      "Contact",
+      "Email id",
+      "Resume",
+      "Status",
+      "Action",
+    ],
+    Schedule: [
+      "Applicant Name",
+      "Position",
+      "Interview Date",
+      "Time",
+      "Contact",
+      "Email id",
+      "Link",
+      "Resume",
+      "Status",
+      "Action",
+    ],
+    Reschedule: [
+      "Applicant Name",
+      "Position",
+      "Previous Date",
+      "Previous Time",
+      "New Date",
+      "New Time",
+      "Platform",
+      "Contact",
+      "Link",
+      "Status",
+      "Action",
+    ],
+    Shortlisted: [
+      "Applicant Name",
+      "Position",
+      "Interview Date",
+      "Shortlisted Date",
+      "Contact",
+      "Status",
+      "Action",
+    ],
+    Approved: [
+      "Applicant Name",
+      "Position",
+      "Interview Date",
+      "Approved Date",
+      "Contact",
+      "Join Date",
+      "Status",
+      "Action",
+    ],
+    Rejected: [
+      "Applicant Name",
+      "Position",
+      "Interview Date",
+      "Rejected Date",
+      "Contact",
+      "Status",
+      "Action",
+    ],
+    Waiting: [
+      "Applicant Name",
+      "Position",
+      "Interview Date",
+      "Waiting Since",
+      "Contact",
+      "Status",
+      "Action",
+    ],
+  };
+
+  function formatApplicantDate(value?: string): string {
+    if (!value) return "—";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime())
+      ? value
+      : date.toLocaleDateString("en-US", {
+          month: "short",
+          day: "2-digit",
+          year: "numeric",
+        });
+  }
 
   const filterApplicants = (applicants: Applicant[], searchQuery: string) => {
     if (!searchQuery.trim()) return applicants;
@@ -561,7 +853,7 @@ export default function ApplicantsPage() {
         applicant.applicationDate,
         applicant.candidatePhoneNumber?.toString(),
         applicant.candidateEmail,
-        applicant.positionApplied,
+        applicant.position,
         applicant.applicationStatus,
         applicant.level?.toString(),
       ];
@@ -573,15 +865,346 @@ export default function ApplicantsPage() {
   };
 
   const filteredApplicants = filterApplicants(
-    activeTab === "All"
-      ? applicants
-      : applicants.filter(
-          (applicant) =>
-            applicant.applicationStatus.replace(/\s+/g, "").toUpperCase() ===
-            activeTab.replace(/\s+/g, "").toUpperCase()
+    // activeTab === "All"
+    //   ? applicants
+    //   :
+       applicants.filter(
+          (applicant) => {
+            const status = (applicant.applicationStatus ?? applicant.status ?? "")
+              .replace(/[\s_-]+/g, "")
+              .toUpperCase();
+            return (applicantStageStatuses[activeTab] ?? [
+              activeTab.replace(/[\s_-]+/g, "").toUpperCase(),
+            ]).includes(status);
+          }
         ),
     searchText
   );
+  const currentColumns =
+    applicantStageColumns[activeTab] ??
+    applicantStageColumns["New Application"];
+
+  const renderApplicantCell = (
+    applicant: Applicant,
+    column: string
+  ): React.ReactNode => {
+    const textClass = "text-[#17243E] dark:text-[#FDFDFD]";
+    switch (column) {
+      case "Applicant Name":
+        return (
+          <span className="font-medium text-[#3D8FDE]">
+            {[applicant.candidateFirstName, applicant.candidateLastName]
+              .filter(Boolean)
+              .join(" ") || "—"}
+          </span>
+        );
+      case "Application Date":
+        return formatApplicantDate(applicant.applicationDate);
+      case "Position":
+        return applicant.position ?? applicant.positionApplied ?? "—";
+      case "Current CTC":
+        return applicant.currentSalary ?? applicant.currentCTC ?? "—";
+      case "Experience":
+        return (
+          formatExperience(
+            applicant.teachingExperience ??
+              applicant.experience ??
+              applicant.supervisor?.teachingExperience
+          ) ?? "—"
+        );
+      case "Contact":
+        return applicant.candidatePhoneNumber || "—";
+      case "Email id":
+        return applicant.candidateEmail || "—";
+      case "Interview Date":
+        return formatApplicantDate(
+          applicant.interviewDate ??
+            applicant.interviewScheduledDate ??
+            applicant.scheduledDate ??
+            applicant.interviewSchedule?.interviewDate
+        );
+      case "Time":
+        return applicant.interviewTime ??
+          applicant.time ??
+          applicant.interviewSchedule?.interviewTime ??
+          "—";
+      case "Previous Date":
+        return formatApplicantDate(
+          applicant.previousDate ??
+            applicant.previousInterviewDate ??
+            applicant.previousInterviewDateTime ??
+            applicant.interviewSchedule?.previousInterviewDate
+        );
+      case "Previous Time":
+        return applicant.previousTime ??
+          applicant.previousInterviewTime ??
+          applicant.interviewSchedule?.previousInterviewTime ??
+          "—";
+      case "New Date":
+        return formatApplicantDate(
+          applicant.newDate ??
+            applicant.newInterviewDate ??
+            applicant.rescheduledDate ??
+            applicant.interviewSchedule?.interviewDate
+        );
+      case "New Time":
+        return applicant.newTime ??
+          applicant.newInterviewTime ??
+          applicant.rescheduledTime ??
+          applicant.interviewSchedule?.interviewTime ??
+          "—";
+      case "Platform":
+        return applicant.platform ??
+          applicant.interviewSchedule?.interviewPlatform ??
+          "—";
+      case "Link": {
+        const link =
+          applicant.interviewLink ??
+          applicant.link ??
+          applicant.interviewSchedule?.interviewmeetinglink;
+        return link ? (
+          <a
+            href={link}
+            target="_blank"
+            rel="noreferrer"
+            className="text-[#3D8FDE] underline"
+          >
+            Open link
+          </a>
+        ) : (
+          "—"
+        );
+      }
+      case "Resume":
+        return <ResumeLink applicant={applicant} />;
+      case "Shortlisted Date":
+        return formatApplicantDate(
+          applicant.shortlistedAt ?? applicant.shortlistedDate
+        );
+      case "Approved Date":
+        return formatApplicantDate(applicant.approvedAt);
+      case "Join Date":
+        return formatApplicantDate(applicant.joinDate);
+      case "Rejected Date":
+        return formatApplicantDate(applicant.rejectedAt);
+      case "Interview Marks":
+        return applicant.interviewMarks ?? "—";
+      case "Waiting Since":
+        return formatApplicantDate(
+          [...(applicant.changeHistory ?? [])]
+            .reverse()
+            .find(
+              (change) =>
+                change.field === "applicationStatus" &&
+                change.newValue?.toUpperCase() === "WAITING"
+            )?.changedAt ?? applicant.waitingSince
+        );
+      case "Status": {
+        const applicantStatus =
+          applicant.applicationStatus || applicant.status || "—";
+        return (
+          <span
+            className={`text-[10px] font-semibold px-3 py-1 rounded-full ${getStatusColor(
+              applicantStatus
+            )}`}
+          >
+            {applicantStatus}
+          </span>
+        );
+      }
+      case "Level":
+        return applicant.level ? (
+          <div className="flex gap-1">
+            {[1, 2, 3, 4, 5].map((star) => (
+              <Star
+                key={`${applicant._id}-star-${star}`}
+                className={`h-4 w-4 ${
+                  Number(applicant.level) >= star
+                    ? "text-[#FAAB3C]"
+                    : "text-gray-300"
+                }`}
+              />
+            ))}
+          </div>
+        ) : (
+          "—"
+        );
+      case "Action":
+        return (
+          <>
+            <button
+              onClick={(event) =>
+                handleMenuClick(applicant._id, event.currentTarget)
+              }
+              className="p-2 rounded-md"
+              aria-label={`Actions for ${applicant.candidateFirstName}`}
+              aria-expanded={openMenuId === applicant._id}
+            >
+              <MoreVertical className="w-4 h-4 text-slate-600 dark:text-[#FDFDFD]" />
+            </button>
+            {openMenuId === applicant._id &&
+              actionMenuPosition &&
+              typeof document !== "undefined" &&
+              createPortal(
+                <>
+                  <button
+                    type="button"
+                    aria-label="Close actions menu"
+                    className="fixed inset-0 z-[100]"
+                    onClick={() => setOpenMenuId(null)}
+                  />
+                  <div
+                    className="fixed z-[101] w-44 rounded-lg border border-slate-200 bg-white py-1 shadow-lg dark:border-[#454a57] dark:bg-[#252525] dark:text-white"
+                    style={{
+                      top: actionMenuPosition.top,
+                      left: actionMenuPosition.left,
+                    }}
+                  >
+                    {activeTab === "Schedule" ? (
+                      <>
+                        <button
+                          onClick={() => handleViewDetails(applicant)}
+                          className="block w-full px-3 py-1.5 text-center border-b border-[#d4d4d4] text-[11px] text-[#010E30] hover:bg-slate-50 dark:text-white dark:hover:bg-[#343434]"
+                        >
+                          View Details
+                        </button>
+                        <button
+                          onClick={() => openScheduledApplicantEditor(applicant._id)}
+                          className="block w-full px-3 py-1.5 text-center border-b border-[#d4d4d4] text-[11px] text-[#010E30] hover:bg-slate-50 dark:text-white dark:hover:bg-[#343434]"
+                        >
+                          Edit
+                        </button>
+                        <button
+                          onClick={() => handleScheduleInterview(applicant, true)}
+                          className="block w-full px-3 py-1.5 text-center border-b border-[#d4d4d4] text-[11px] text-[#010E30] hover:bg-slate-50 dark:text-white dark:hover:bg-[#343434]"
+                        >
+                          Reschedule Interview
+                        </button>
+                      </>
+                    ) : activeTab === "Reschedule" ? (
+                      <>
+                        <button
+                          onClick={() => handleViewDetails(applicant)}
+                          className="block w-full px-3 py-1.5 text-center border-b border-[#d4d4d4] text-[11px] text-[#010E30] hover:bg-slate-50 dark:text-white dark:hover:bg-[#343434]"
+                        >
+                          View Details
+                        </button>
+                        <button
+                          onClick={() => openScheduledApplicantEditor(applicant._id)}
+                          className="block w-full px-3 py-1.5 text-center border-b border-[#d4d4d4] text-[11px] text-[#010E30] hover:bg-slate-50 dark:text-white dark:hover:bg-[#343434]"
+                        >
+                          Edit
+                        </button>
+                      </>
+                    ) : activeTab === "Shortlisted" ? (
+                      <>
+                        <button
+                          onClick={() => handleViewDetails(applicant)}
+                          className="block w-full px-3 py-1.5 text-center border-b border-[#d4d4d4] text-[11px] text-[#010E30] hover:bg-slate-50 dark:text-white dark:hover:bg-[#343434]"
+                        >
+                          View Details
+                        </button>
+                        <button
+                          onClick={() => openScheduledApplicantEditor(applicant._id)}
+                          className="block w-full px-3 py-1.5 text-center border-b border-[#d4d4d4] text-[11px] text-[#010E30] hover:bg-slate-50 dark:text-white dark:hover:bg-[#343434]"
+                        >
+                          Edit
+                        </button>
+                      </>
+                    ) : activeTab === "Approved" ? (
+                      <>
+                        <button
+                          onClick={() => handleViewDetails(applicant)}
+                          className="block w-full px-3 py-1.5 text-center border-b border-[#d4d4d4] text-[11px] text-[#010E30] hover:bg-slate-50 dark:text-white dark:hover:bg-[#343434]"
+                        >
+                          View Details
+                        </button>
+                      </>
+                    ) : activeTab === "Rejected" ? (
+                      <>
+                        <button
+                          onClick={() => handleViewDetails(applicant)}
+                          className="block w-full px-3 py-1.5 text-center border-b border-[#d4d4d4] text-[11px] text-[#010E30] hover:bg-slate-50 dark:text-white dark:hover:bg-[#343434]"
+                        >
+                          View Details
+                        </button>
+                        <button
+                          onClick={() => openScheduledApplicantEditor(applicant._id)}
+                          className="block w-full px-3 py-1.5 text-center border-b border-[#d4d4d4] text-[11px] text-[#010E30] hover:bg-slate-50 dark:text-white dark:hover:bg-[#343434]"
+                        >
+                          Edit
+                        </button>
+                      </>
+                    ) : activeTab === "Waiting" ? (
+                      <>
+                        <button
+                          onClick={() => handleViewDetails(applicant)}
+                          className="block w-full px-3 py-1.5 text-center border-b border-[#d4d4d4] text-[11px] text-[#010E30] hover:bg-slate-50 dark:text-white dark:hover:bg-[#343434]"
+                        >
+                          View Details
+                        </button>
+                        <button
+                          onClick={() => openScheduledApplicantEditor(applicant._id)}
+                          className="block w-full px-3 py-1.5 text-center border-b border-[#d4d4d4] text-[11px] text-[#010E30] hover:bg-slate-50 dark:text-white dark:hover:bg-[#343434]"
+                        >
+                          Edit
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        {supervisorId &&
+                          supervisorId ===
+                            String(applicant.supervisor?.supervisorId) &&
+                          applicant.applicationStatus !== "APPROVED" && (
+                            <button
+                              onClick={() => handleEdit(applicant)}
+                              className="block w-full px-3 py-1.5 text-center border-b border-[#d4d4d4] text-[11px] text-slate-600 hover:bg-slate-50 dark:text-white dark:hover:bg-[#343434]"
+                            >
+                              Edit
+                            </button>
+                          )}
+                        {["NEWAPPLICATION", "NEWAPPLICANT"].includes(
+                          (applicant.applicationStatus ?? applicant.status ?? "")
+                            .replace(/[\s_-]+/g, "")
+                            .toUpperCase()
+                        ) && (
+                          <button
+                            onClick={() => handleViewDetails(applicant)}
+                            className="block w-full px-3 py-1.5 text-center border-b border-[#d4d4d4] text-[11px] text-[#010e30] hover:bg-slate-50 dark:text-white dark:hover:bg-[#343434]"
+                          >
+                            View
+                          </button>
+                        )}
+                        {["NEWAPPLICATION", "NEWAPPLICANT"].includes(
+                          (applicant.applicationStatus ?? applicant.status ?? "")
+                            .replace(/[\s_-]+/g, "")
+                            .toUpperCase()
+                        ) && (
+                          <button
+                            onClick={() => handleScheduleInterview(applicant)}
+                            className="block w-full px-3 py-1.5 text-center border-b border-[#d4d4d4] text-[11px] text-[#010e30] hover:bg-slate-50 dark:text-white dark:hover:bg-[#343434]"
+                          >
+                            Schedule Interview
+                          </button>
+                        )}
+                      </>
+                    )}
+                    <button
+                      onClick={() => setOpenMenuId(null)}
+                      className="block w-full px-3 py-1.5 text-center text-[11px] text-red-600 hover:bg-slate-50 dark:hover:bg-[#343434]"
+                    >
+                      Cancel
+                    </button>
+                  </div>
+                </>,
+                document.body
+              )}
+          </>
+        );
+      default:
+        return <span className={textClass}>—</span>;
+    }
+  };
 
   // Calculate pagination variables at the top of the component so they are always in scope
   const totalPages = Math.ceil(filteredApplicants.length / itemsPerPage);
@@ -599,6 +1222,10 @@ export default function ApplicantsPage() {
         return "bg-[#FDECEC] dark:bg-[#503434] dark:text-[#D34645] text-[#D34645] rounded-md px-8 text-[9px]";
       case "SENDAPPROVAL":
         return "bg-[#FDF9D9] dark:bg-[#4f4b29] dark:text-[#d0c02f] text-[#d0c02f] rounded-md px-6 text-[9px]";
+      case "SCHEDULED":
+      case "SCHEDULE":
+      case "INTERVIEWSCHEDULED":
+        return "bg-[#ECF3FD] dark:bg-[#39475A] text-[#38619A] dark:text-[#78A7E8] rounded-md px-5 text-[9px]";
       case "WAITING":
         return "bg-[#FDF6EC] dark:bg-[#534634] dark:text-[#F0AD4E] text-[#F0AD4E] rounded-md px-8 text-[9px]";
       case "APPROVED":
@@ -606,10 +1233,30 @@ export default function ApplicantsPage() {
     }
   };
 
- const handleMenuClick = async (_id: string) => {
-  setOpenMenuId(openMenuId === _id ? null : _id);
+ const handleMenuClick = async (
+  _id: string,
+  button: HTMLButtonElement
+) => {
+  if (openMenuId === _id) {
+    setOpenMenuId(null);
+    return;
+  }
 
-  if (openMenuId !== _id) {
+  const rect = button.getBoundingClientRect();
+  const menuHeight = activeTab === "Schedule" ? 140 : 160;
+  const openAbove = window.innerHeight - rect.bottom < menuHeight;
+  setActionMenuPosition({
+    top: openAbove
+      ? Math.max(8, rect.top - menuHeight)
+      : rect.bottom + 4,
+    left: Math.max(8, Math.min(rect.right - 176, window.innerWidth - 184)),
+  });
+  setOpenMenuId(_id);
+
+  {
+    setApplicantbyid(null);
+    setParsedSkills([]);
+    setResumeImages(null);
     try {
       const token =
         typeof window !== "undefined"
@@ -634,7 +1281,6 @@ export default function ApplicantsPage() {
       console.log("✅ Applicant data received:", response.data);
       setApplicantbyid(response.data);
 
-      // ✅ Initialize ALL editable fields with actual data from API
       setPreferredWorkingHours(response.data.preferedWorkingHours || "");
       setExpectedSalary(response.data.expectedSalary?.toString() || "");
      
@@ -666,7 +1312,7 @@ export default function ApplicantsPage() {
         setResumeImages(resumeUrl || null);
       }
 
-      // Debug log to verify all data is loaded
+
       console.log("📥 Loaded applicant data:", {
         preferredWorkingHours: response.data.preferedWorkingHours,
         expectedSalary: response.data.expectedSalary,
@@ -751,6 +1397,259 @@ export default function ApplicantsPage() {
     setSelectedApplicant(applicant);
     setOpenMenuId(null);
     setMode("view"); // Always set to view mode
+  };
+
+  const handleScheduleInterview = (
+    applicant: Applicant,
+    reschedule = false
+  ) => {
+    setScheduleApplicant(applicant);
+    const interview = applicant.interviewSchedule;
+    const existingInterviewDate =
+      interview?.interviewDate ??
+      applicant.interviewDate ??
+      applicant.interviewScheduledDate ??
+      applicant.scheduledDate;
+    setInterviewDate(
+      reschedule ? existingInterviewDate?.slice(0, 10) ?? "" : ""
+    );
+    setInterviewTime(
+      reschedule
+        ? interview?.interviewTime ?? applicant.interviewTime ?? applicant.time ?? ""
+        : ""
+    );
+    const savedMode =
+      interview?.interviewMode ?? applicant.interviewMode ?? "online";
+    setInterviewMode(
+      savedMode.toLowerCase() === "offline" ? "offline" : "online"
+    );
+    setInterviewPlatform(
+      reschedule
+        ? interview?.interviewPlatform ?? applicant.platform ?? "Google Meet"
+        : "Google Meet"
+    );
+    setRescheduleReason(
+      reschedule
+        ? interview?.rescheduleReason ?? applicant.rescheduleReason ?? ""
+        : ""
+    );
+    setIsReschedulingInterview(reschedule);
+    setOpenMenuId(null);
+  };
+
+  const closeScheduleInterview = () => {
+    setScheduleApplicant(null);
+    setRescheduleReason("");
+    setIsReschedulingInterview(false);
+  };
+
+  const submitScheduleInterview = async () => {
+    if (!scheduleApplicant) return;
+
+    const trimmedInterviewTime = interviewTime.trim();
+    if (!interviewDate || !trimmedInterviewTime) {
+      setFailed(true);
+      setFailedMessage("Interview date and time are required");
+      return;
+    }
+    if (isReschedulingInterview && !rescheduleReason.trim()) {
+      setFailed(true);
+      setFailedMessage("Please provide a reason for rescheduling");
+      return;
+    }
+
+    const today = new Date(
+      Date.now() - new Date().getTimezoneOffset() * 60000
+    )
+      .toISOString()
+      .slice(0, 10);
+    if (interviewDate < today) {
+      setFailed(true);
+      setFailedMessage("Interview date cannot be in the past");
+      return;
+    }
+
+    const token = localStorage.getItem("SupervisorAuthToken");
+    if (!token) {
+      setFailed(true);
+      setFailedMessage("Authentication token not found");
+      return;
+    }
+
+    setIsSchedulingInterview(true);
+    try {
+      if (isReschedulingInterview) {
+        await axios.put(
+          `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.APPLICANTS.RESCHEDULE_INTERVIEW(
+            scheduleApplicant._id
+          )}`,
+          {
+            interviewDate: new Date(
+              `${interviewDate}T00:00:00.000Z`
+            ).toISOString(),
+            interviewTime: trimmedInterviewTime,
+            interviewPlatform,
+            interviewMode,
+            rescheduleReason: rescheduleReason.trim(),
+          },
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+          }
+        );
+      } else {
+        await axios.post(
+        `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.APPLICANTS.CREATE_INTERVIEW_SCHEDULE}`,
+        {
+          _id: scheduleApplicant._id,
+          interviewDate: new Date(
+            `${interviewDate}T00:00:00.000Z`
+          ).toISOString(),
+          interviewTime: trimmedInterviewTime,
+          interviewMode,
+          ...(interviewMode === "online" ? { interviewPlatform } : {}),
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+        }
+        );
+      }
+      setSuccess(true);
+      setSuccessMessage(
+        isReschedulingInterview
+          ? "Interview rescheduled successfully"
+          : "Interview scheduled successfully"
+      );
+      setScheduleApplicant(null);
+      setRescheduleReason("");
+      setIsReschedulingInterview(false);
+      fetchApplicants();
+    } catch (error) {
+      console.error("Interview scheduling failed:", error);
+      setFailed(true);
+      if (
+        axios.isAxiosError<{
+          message?: string;
+          authorizationPath?: string;
+        }>(error)
+      ) {
+        const responseData = error.response?.data;
+        setFailedMessage(
+          responseData?.authorizationPath
+            ? `${responseData.message || "Google Meet authorization is required"}. Authorize at: ${responseData.authorizationPath}`
+            : [
+                responseData?.message,
+                ...(Array.isArray(
+                  (responseData as { errors?: unknown[] } | undefined)?.errors
+                )
+                  ? (
+                      responseData as { errors: Array<{ message?: string; path?: (string | number)[] }> }
+                    ).errors.map((issue) =>
+                      [issue.path?.join("."), issue.message]
+                        .filter(Boolean)
+                        .join(": ")
+                    )
+                  : []),
+              ]
+                .filter(Boolean)
+                .join(". ") ||
+              (isReschedulingInterview
+                ? "Failed to reschedule interview"
+                : "Failed to schedule interview")
+        );
+      } else {
+        setFailedMessage(
+          isReschedulingInterview
+          ? "Failed to reschedule interview"
+          : "Failed to schedule interview"
+        );
+      }
+    } finally {
+      setIsSchedulingInterview(false);
+    }
+  };
+
+  const openScheduledApplicantEditor = async (applicantId: string) => {
+    setOpenMenuId(null);
+    const token = localStorage.getItem("SupervisorAuthToken");
+    if (!token) {
+      setFailed(true);
+      setFailedMessage("Authentication token not found");
+      return;
+    }
+
+    try {
+      const response = await axios.get<ApiResponse>(
+        `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.APPLICANTS.GET_LIST}/${applicantId}`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+        }
+      );
+      setEditingScheduledApplicant(response.data);
+    } catch (error) {
+      console.error("Failed to load scheduled applicant:", error);
+      setFailed(true);
+      setFailedMessage(
+        axios.isAxiosError<{ message?: string }>(error)
+          ? error.response?.data?.message || "Failed to load applicant details"
+          : "Failed to load applicant details"
+      );
+    }
+  };
+
+  const closeScheduledApplicantEditor = () => {
+    if (!isUpdatingScheduledApplicant) {
+      setEditingScheduledApplicant(null);
+    }
+  };
+
+  const updateScheduledApplicant = async (
+    values: ScheduledApplicantUpdate
+  ) => {
+    if (!editingScheduledApplicant) return;
+
+    const token = localStorage.getItem("SupervisorAuthToken");
+    if (!token) {
+      setFailed(true);
+      setFailedMessage("Authentication token not found");
+      return;
+    }
+
+    setIsUpdatingScheduledApplicant(true);
+    try {
+      await axios.put(
+        `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.APPLICANTS.GET_LIST}/${editingScheduledApplicant._id}`,
+        values,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+        }
+      );
+      setSuccess(true);
+      setSuccessMessage("Applicant updated successfully");
+      setEditingScheduledApplicant(null);
+      fetchApplicants();
+    } catch (error) {
+      console.error("Failed to update scheduled applicant:", error);
+      setFailed(true);
+      setFailedMessage(
+        axios.isAxiosError<{ message?: string }>(error)
+          ? error.response?.data?.message || "Failed to update applicant"
+          : "Failed to update applicant"
+      );
+    } finally {
+      setIsUpdatingScheduledApplicant(false);
+    }
   };
 
   const handleEdit = (applicant: Applicant) => {
@@ -885,7 +1784,7 @@ const handlesendupdate = async (id: string, status: string) => {
   };
 
   const handleDaySelection = (day: string) => {
-    if (mode === "view") return; // Don't allow selection in view mode
+    if (mode === "view") return;
 
     let updated = [...selectedDays];
 
@@ -911,6 +1810,51 @@ const handlesendupdate = async (id: string, status: string) => {
     }
   };
 
+  const isViewingApplicant = () => mode === "view";
+  const legacySkills = parsedSkills.length
+    ? parsedSkills
+    : (
+        Applicantbyid?.skills ??
+        selectedApplicant?.skills ??
+        ""
+      )
+        .split(/[,•\n]/)
+        .map((skill) => skill.trim())
+        .filter(Boolean);
+  const applicationSkillGroups = [
+    {
+      label: "Technical Skills",
+      skills:
+        Applicantbyid?.technicalSkills ??
+        selectedApplicant?.technicalSkills ??
+        legacySkills,
+    },
+    {
+      label: "Teaching Skills",
+      skills:
+        Applicantbyid?.teachingSkills ??
+        selectedApplicant?.teachingSkills ??
+        [],
+    },
+    {
+      label: "Languages",
+      skills:
+        Applicantbyid?.languages ??
+        Applicantbyid?.languageProficiency ??
+        selectedApplicant?.languages ??
+        selectedApplicant?.languageProficiency ??
+        [],
+    },
+  ].filter((group) => group.skills.length > 0);
+  const applicantInterviewSchedule =
+    Applicantbyid?.interviewSchedule ??
+    selectedApplicant?.interviewSchedule;
+  const applicantTeachingMode =
+    Applicantbyid?.teachingMode ?? selectedApplicant?.teachingMode;
+  const applicantWorkingDays =
+    Applicantbyid?.availableWorkingDays ??
+    selectedApplicant?.availableWorkingDays;
+
   return (
     <BaseLayout3>
       <div className="">
@@ -924,7 +1868,10 @@ const handlesendupdate = async (id: string, status: string) => {
                     {tabs.map((tab) => (
                       <button
                         key={tab}
-                        onClick={() => setActiveTab(tab)}
+                        onClick={() => {
+                          setActiveTab(tab);
+                          setCurrentPage(1);
+                        }}
                         className={`px-3 py-1 md:px-3 md:py-1 text-[16px] font-medium
                            ${
                              activeTab === tab
@@ -1005,7 +1952,7 @@ const handlesendupdate = async (id: string, status: string) => {
                             </label>
                             <select
                               className="w-full border rounded-md p-2 text-[12px] dark:bg-[#343434] dark:text-[#D6D6D6] dark:border-[#565656]"
-                              value={positionApplied}
+                              value={position}
                               onChange={handlePositionChange}
                             >
                               <option value="">All</option>
@@ -1058,53 +2005,31 @@ const handlesendupdate = async (id: string, status: string) => {
                     <div className="flex items-center gap-2 text-[14px] text-gray-400 dark:text-gray-400">
                       <span className="text-left -ml-60 ">
                         Showing {currentApplicants.length} of{" "}
-                        {applicants.length}
+                        {filteredApplicants.length}
                       </span>
                     </div>
                   </div>
 
                   {/* Table */}
+                  <div className="overflow-x-auto">
                   <table
-                    className="table-auto w-full"
-                    style={{ width: "100%", tableLayout: "fixed" }}
+                    className="table-auto w-full min-w-max"
+                    style={{ width: "100%" }}
                   >
                     <thead className="text-[12px] bg-[#4C6993] text-white dark:bg-[#6087C0]">
                       <tr className="font-medium">
-                        <th className="text-left px-3 py-3 font-medium border border-[#4C6993] dark:border-[#6087C0]">
-                          Applicant Name
-                        </th>
-                        <th className="text-left px-3 py-3 font-medium border border-[#4C6993] dark:border-[#6087C0]">
-                          Application Date
-                        </th>
-                        <th className="text-left px-3 py-3 font-medium border border-[#4C6993] dark:border-[#6087C0]">
-                          Contact
-                        </th>
-                        <th
-                          className="text-left px-3 py-3 font-medium border border-[#4C6993] dark:border-[#6087C0]"
-                          style={{ wordWrap: "break-word", width: "15%" }}
-                        >
-                          Email id
-                        </th>
-                        <th className="text-left px-3 py-3 font-medium border border-[#4C6993] dark:border-[#6087C0]">
-                          Position Applied
-                        </th>
-                        <th className="text-left px-4 py-3 font-medium border border-[#4C6993] dark:border-[#6087C0]">
-                          Resume
-                        </th>
-                        <th className="text-left px-6 py-3 font-medium border border-[#4C6993] dark:border-[#6087C0]">
-                          Status
-                        </th>
-                        <th className="text-left px-3 py-3 font-medium border border-[#4C6993] dark:border-[#6087C0]">
-                          Level
-                        </th>
-                        <th className="text-left px-3 py-3 font-medium border border-[#4C6993] dark:border-[#6087C0]">
-                          Action
-                        </th>
+                        {currentColumns.map((column) => (
+                          <th
+                            key={column}
+                            className="text-left px-3 py-3 font-medium border border-[#4C6993] dark:border-[#6087C0]"
+                          >
+                            {column}
+                          </th>
+                        ))}
                       </tr>
                     </thead>
                     <tbody>
-                      {currentApplicants.map(
-                        (applicant: any, index: number) => (
+                      {currentApplicants.map((applicant, index) => (
                           <tr
                             key={applicant._id}
                             className={`text-[12px] ${
@@ -1113,106 +2038,24 @@ const handlesendupdate = async (id: string, status: string) => {
                                 : "bg-[#F8F8F8] dark:bg-[#303030]"
                             }`}
                           >
-                            <td className="px-5 py-2 text-[#3D8FDE] font-medium text-left">
-                              {applicant.candidateFirstName}
-                            </td>
-                            <td className="px-3 py-2 text-[#17243E] dark:text-[#FDFDFD]">
-                              {new Date(applicant.applicationDate)
-                                .toLocaleDateString("en-US", {
-                                  month: "short",
-                                  day: "2-digit",
-                                  year: "numeric",
-                                })
-                                .replace(",", ",")}
-                            </td>
-                            <td className="px-3 py-2 text-[#17243E] dark:text-[#FDFDFD]">
-                              {applicant.candidatePhoneNumber}
-                            </td>
-                            <td
-                              className="px-3 py-2 text-[#17243E] dark:text-[#FDFDFD]"
-                              style={{ wordWrap: "break-word" }}
-                            >
-                              {applicant.candidateEmail}
-                            </td>
-                            <td className="px-3 py-2 text-[#17243E] dark:text-[#FDFDFD]">
-                              {applicant.positionApplied}
-                            </td>
-                            <td className="px-3 py-2">
-                              <ResumeLink applicant={applicant} />
-                            </td>
-
-                            <td className=" py-2">
-                              <span
-                                className={`text-[10px] font-semibold px-3 py-1 rounded-full ${getStatusColor(
-                                  applicant.applicationStatus
-                                )}`}
+                            {currentColumns.map((column) => (
+                              <td
+                                key={column}
+                                className={`px-3 py-2 ${column === "Action" ? "" : "text-[#17243E] dark:text-[#FDFDFD]"}`}
+                                style={
+                                  column === "Email id"
+                                    ? { wordWrap: "break-word" }
+                                    : undefined
+                                }
                               >
-                                {applicant.applicationStatus}
-                              </span>
-                            </td>
-                            <td className="px-3 py-2">
-                              <div className="flex gap-1">
-                                {[1, 2, 3, 4, 5].map((star) => (
-                                  <Star
-                                    key={`star-${star}`}
-                                    className={`w-4 h-4 ${
-                                      (Number(applicant?.level) || 0) >= star
-                                        ? "text-[#FAAB3C]"
-                                        : "text-gray-300"
-                                    }`}
-                                  />
-                                ))}
-                              </div>
-                            </td>
-                            <td className="px-3 py-2">
-                              <div className="relative">
-                                <button
-                                  onClick={() => handleMenuClick(applicant._id)}
-                                  className="p-2 rounded-md"
-                                >
-                                  <MoreVertical className="w-4 h-4 text-slate-600 dark:text-[#FDFDFD]" />
-                                </button>
-                                {openMenuId === applicant._id && (
-                                  <div className="absolute right-0 mt-2 w-48 bg-white border rounded-lg shadow-lg z-10 dark:bg-[#252525] dark:text-[#fff]">
-                                    {/* Show Edit only if supervisorId matches */}
-                                    {supervisorId &&
-                                      supervisorId ===
-                                        String(
-                                          applicant.supervisor?.supervisorId
-                                        ) &&
-                                      applicant.applicationStatus !==
-                                        "APPROVED" && (
-                                        <button
-                                          onClick={() => handleEdit(applicant)}
-                                          className="block w-full px-4 py-2 text-left text-[12px] text-slate-600 dark:text-[#fff]"
-                                        >
-                                          Edit
-                                        </button>
-                                      )}
-
-                                    <button
-                                      onClick={() =>
-                                        handleViewDetails(applicant)
-                                      }
-                                      className="block w-full px-4 py-2 text-left text-[12px] text-slate-600 dark:text-[#fff]"
-                                    >
-                                      View Details
-                                    </button>
-                                    <button
-                                      onClick={() => setOpenMenuId(null)}
-                                      className="block w-full px-4 py-2 text-left text-red-600 "
-                                    >
-                                      Cancel
-                                    </button>
-                                  </div>
-                                )}
-                              </div>
-                            </td>
+                                {renderApplicantCell(applicant, column)}
+                              </td>
+                            ))}
                           </tr>
-                        )
-                      )}
+                        ))}
                     </tbody>
                   </table>
+                  </div>
                 </div>
 
                 {/* Pagination */}
@@ -1238,7 +2081,661 @@ const handlesendupdate = async (id: string, status: string) => {
         <FailedPopup onClose={() => setFailed(false)} title={failedMessage} />
       )}
 
-      {selectedApplicant && (
+      {scheduleApplicant && (
+        isReschedulingInterview ? (
+          <InterviewForm
+            applicant={scheduleApplicant}
+            reason={rescheduleReason}
+            date={interviewDate}
+            time={interviewTime}
+            mode={interviewMode}
+            platform={interviewPlatform}
+            isSubmitting={isSchedulingInterview}
+            onReasonChange={setRescheduleReason}
+            onDateChange={setInterviewDate}
+            onTimeChange={setInterviewTime}
+            onModeChange={setInterviewMode}
+            onPlatformChange={setInterviewPlatform}
+            onClose={closeScheduleInterview}
+            onSubmit={submitScheduleInterview}
+          />
+        ) : (
+          <InterviewScheduleForm
+            applicant={scheduleApplicant}
+            date={interviewDate}
+            time={interviewTime}
+            mode={interviewMode}
+            platform={interviewPlatform}
+            isSubmitting={isSchedulingInterview}
+            onDateChange={setInterviewDate}
+            onTimeChange={setInterviewTime}
+            onModeChange={setInterviewMode}
+            onPlatformChange={setInterviewPlatform}
+            onClose={closeScheduleInterview}
+            onSubmit={submitScheduleInterview}
+          />
+        )
+      )}
+
+      {editingScheduledApplicant && (
+        <EditScheduledApplicantForm
+          key={editingScheduledApplicant._id}
+          applicant={editingScheduledApplicant}
+          isSubmitting={isUpdatingScheduledApplicant}
+          onClose={closeScheduledApplicantEditor}
+          onSubmit={updateScheduledApplicant}
+          resumeContent={
+            editingScheduledApplicant.uploadResume ? (
+              <ResumeLink applicant={editingScheduledApplicant} />
+            ) : undefined
+          }
+        />
+      )}
+
+      {selectedApplicant && mode === "view" && (
+        activeTab === "Schedule" ? (
+          <ScheduledDetailsModal
+            applicant={{
+              ...selectedApplicant,
+              ...(Applicantbyid ?? {}),
+            }}
+            resumeContent={
+              (Applicantbyid?.uploadResume ?? selectedApplicant.uploadResume) ? (
+                <ResumeLink
+                  applicant={{
+                    ...selectedApplicant,
+                    ...(Applicantbyid ?? {}),
+                  }}
+                />
+              ) : undefined
+            }
+            onClose={handleviewclose}
+          />
+        ) : activeTab === "Shortlisted" ? (
+          <ShortlistedApplicantDetailsModal
+            applicant={{
+              ...selectedApplicant,
+              ...(Applicantbyid ?? {}),
+            }}
+            resumeContent={
+              (Applicantbyid?.uploadResume ?? selectedApplicant.uploadResume) ? (
+                <ResumeLink
+                  applicant={{
+                    ...selectedApplicant,
+                    ...(Applicantbyid ?? {}),
+                  }}
+                />
+              ) : undefined
+            }
+            onClose={handleviewclose}
+          />
+        ) : activeTab === "Approved" ? (
+          <ApprovedApplicantDetailsModal
+            applicant={{
+              ...selectedApplicant,
+              ...(Applicantbyid ?? {}),
+            }}
+            resumeContent={
+              (Applicantbyid?.uploadResume ?? selectedApplicant.uploadResume) ? (
+                <ResumeLink
+                  applicant={{
+                    ...selectedApplicant,
+                    ...(Applicantbyid ?? {}),
+                  }}
+                />
+              ) : undefined
+            }
+            onClose={handleviewclose}
+          />
+        ) : activeTab === "Rejected" ? (
+          <RejectedApplicantDetailsModal
+            applicant={{
+              ...selectedApplicant,
+              ...(Applicantbyid ?? {}),
+            }}
+            resumeContent={
+              (Applicantbyid?.uploadResume ?? selectedApplicant.uploadResume) ? (
+                <ResumeLink
+                  applicant={{
+                    ...selectedApplicant,
+                    ...(Applicantbyid ?? {}),
+                  }}
+                />
+              ) : undefined
+            }
+            onClose={handleviewclose}
+          />
+        ) : activeTab === "Waiting" ? (
+          <WaitingApplicantDetailsModal
+            applicant={{
+              ...selectedApplicant,
+              ...(Applicantbyid ?? {}),
+            }}
+            resumeContent={
+              (Applicantbyid?.uploadResume ?? selectedApplicant.uploadResume) ? (
+                <ResumeLink
+                  applicant={{
+                    ...selectedApplicant,
+                    ...(Applicantbyid ?? {}),
+                  }}
+                />
+              ) : undefined
+            }
+            onClose={handleviewclose}
+          />
+        ) : activeTab === "Reschedule" ? (
+          <RescheduleDetailsModal
+            applicant={{
+              ...selectedApplicant,
+              ...(Applicantbyid ?? {}),
+              interviewDate:
+                Applicantbyid?.interviewSchedule?.interviewDate ??
+                selectedApplicant.newInterviewDate ??
+                selectedApplicant.rescheduledDate ??
+                selectedApplicant.interviewDate,
+              interviewTime:
+                Applicantbyid?.interviewSchedule?.interviewTime ??
+                selectedApplicant.newInterviewTime ??
+                selectedApplicant.rescheduledTime ??
+                selectedApplicant.interviewTime ??
+                selectedApplicant.time,
+              interviewMode:
+                Applicantbyid?.interviewSchedule?.interviewMode ??
+                selectedApplicant.interviewMode,
+              interviewPlatform:
+                Applicantbyid?.interviewSchedule?.interviewPlatform ??
+                selectedApplicant.platform,
+              interviewmeetinglink:
+                Applicantbyid?.interviewSchedule?.interviewmeetinglink ??
+                selectedApplicant.interviewLink ??
+                selectedApplicant.link,
+              previousInterviewDate:
+                Applicantbyid?.interviewSchedule?.previousInterviewDate ??
+                selectedApplicant.previousInterviewDate ??
+                selectedApplicant.previousInterviewDateTime ??
+                selectedApplicant.previousDate,
+              previousInterviewTime:
+                Applicantbyid?.interviewSchedule?.previousInterviewTime ??
+                selectedApplicant.previousInterviewTime ??
+                selectedApplicant.previousTime,
+              previousInterviewMode:
+                Applicantbyid?.interviewSchedule?.previousInterviewMode ??
+                selectedApplicant.previousInterviewMode,
+              previousInterviewPlatform:
+                Applicantbyid?.interviewSchedule?.previousInterviewPlatform ??
+                selectedApplicant.previousInterviewPlatform,
+            }}
+            resumeUrl={resumeImages}
+            onClose={handleviewclose}
+          />
+        ) : (
+        <>
+          <button
+            className="fixed inset-0 z-40 bg-black/50"
+            onClick={handleviewclose}
+            aria-label="Close application details"
+          />
+          <section
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="application-details-title"
+            className="fixed left-1/2 top-1/2 z-50 flex max-h-[82vh] w-[720px] max-w-[calc(100%-24px)] -translate-x-1/2 -translate-y-1/2 flex-col rounded-xl bg-white p-4 shadow-xl dark:bg-[#343434]"
+          >
+            <header className="mb-3 flex items-center justify-between">
+              <h2
+                id="application-details-title"
+                className="text-[18px] font-semibold text-[#000000] dark:text-white"
+              >
+                Application Details
+              </h2>
+              <button
+                onClick={handleviewclose}
+                className="rounded-full text-[#8A8A8A] hover:text-[#17243E] dark:hover:text-white"
+                aria-label="Close"
+              >
+                <IoCloseOutline className="h-5 w-5" />
+              </button>
+            </header>
+
+            <div className="grid flex-1 grid-cols-1 gap-2.5 overflow-y-scroll scrollbar-thin md:grid-cols-2">
+              <div className="space-y-2.5">
+                <section className="rounded-lg border border-[#E5E7EB] p-3 dark:border-[#5F5959]">
+                  <h3 className="mb-2 text-[14px] font-medium text-[#010E30] dark:text-white">
+                    Personal Information
+                  </h3>
+                  {[
+                    [
+                      "First Name",
+                      Applicantbyid?.candidateFirstName ??
+                        selectedApplicant.candidateFirstName,
+                    ],
+                    [
+                      "Last Name",
+                      Applicantbyid?.candidateLastName ??
+                        selectedApplicant.candidateLastName,
+                    ],
+                    [
+                      "Email",
+                      Applicantbyid?.candidateEmail ??
+                        selectedApplicant.candidateEmail,
+                    ],
+                    [
+                      "Mobile Number",
+                      [
+                        Applicantbyid?.phoneCountryCode ??
+                          selectedApplicant.phoneCountryCode,
+                        Applicantbyid?.candidatePhoneNumber ??
+                          selectedApplicant.candidatePhoneNumber,
+                      ]
+                        .filter(Boolean)
+                        .join(" "),
+                    ],
+                    ["Gender", Applicantbyid?.gender ?? selectedApplicant.gender],
+                    [
+                      "Date of Birth",
+                      formatApplicantDate(
+                        Applicantbyid?.dateOfBirth ??
+                          selectedApplicant.dateOfBirth
+                      ),
+                    ],
+                    [
+                      "Address",
+                      (Applicantbyid?.address ??
+                        selectedApplicant.address) ||
+                        [
+                        Applicantbyid?.candidateCity ??
+                          selectedApplicant.candidateCity,
+                        Applicantbyid?.candidateCountry ??
+                          selectedApplicant.candidateCountry,
+                      ]
+                        .filter(Boolean)
+                        .join(", "),
+                    ],
+                    [
+                      "Application Date",
+                      formatApplicantDate(
+                        Applicantbyid?.applicationDate ??
+                          selectedApplicant.applicationDate ??
+                          Applicantbyid?.createdDate ??
+                          selectedApplicant.createdDate
+                      ),
+                    ],
+                  ].map(([label, value]) => (
+                    <div
+                      key={label}
+                      className="flex items-start justify-between gap-2 py-1 dark:border-[#5F5959]"
+                    >
+                      <span className="text-[#343e59] dark:text-[#D6D6D6] text-[12px]">
+                        {label}
+                      </span>
+                      <span className="max-w-[65%] break-words text-right text-[11px] text-[#596780] dark:text-[#D6D6D6]">
+                        {value || "—"}
+                      </span>
+                    </div>
+                  ))}
+                </section>
+
+                <section className="rounded-xl border border-[#E5E7EB] p-4 dark:border-[#5F5959]">
+                  <h3 className="mb-3 text-[14px] font-medium text-[#010E30] dark:text-white">
+                    Educational Qualification
+                  </h3>
+                  {[
+                    [
+                      "Highest Qualification",
+                      Applicantbyid?.highestQualification ??
+                        selectedApplicant.highestQualification,
+                    ],
+                    [
+                      "Specialization",
+                      Applicantbyid?.specialization ??
+                        selectedApplicant.specialization,
+                    ],
+                    [
+                      "University / Institution",
+                      Applicantbyid?.university ?? selectedApplicant.university,
+                    ],
+                    [
+                      "Completion Year",
+                      Applicantbyid?.completionYear ??
+                        selectedApplicant.completionYear,
+                    ],
+                  ].map(([label, value]) => (
+                    <div
+                      key={label}
+                      className="flex items-start justify-between gap-2 py-1 dark:border-[#5F5959]"
+                    >
+                      <span className="text-[#010e30] dark:text-[#D6D6D6] text-[12px]">
+                        {label}
+                      </span>
+                      <span className="max-w-[65%] break-words text-right text-[11px] text-[#343e59] dark:text-[#D6D6D6]">
+                        {value || "—"}
+                      </span>
+                    </div>
+                  ))}
+                </section>
+
+                <section className="rounded-xl border border-[#E5E7EB] p-4 dark:border-[#5F5959]">
+                  <h3 className="mb-3 text-[14px] font-medium text-[#010E30] dark:text-white">
+                    Teaching Experience
+                  </h3>
+                  {[
+                    [
+                      "Experience Level",
+                      Applicantbyid?.experienceType ??
+                        selectedApplicant.experienceType,
+                    ],
+                    [
+                      "Total Experience",
+                      formatExperience(
+                        Applicantbyid?.teachingExperience ??
+                          Applicantbyid?.experience ??
+                          selectedApplicant.teachingExperience ??
+                          selectedApplicant.experience
+                      ),
+                    ],
+                    [
+                      "Previous Designation",
+                      Applicantbyid?.previousDesignation ??
+                        selectedApplicant.previousDesignation,
+                    ],
+                    [
+                      "Previous Institution",
+                      Applicantbyid?.previousInstitutionName ??
+                        selectedApplicant.previousInstitutionName,
+                    ],
+                  ].map(
+                    ([label, value]) =>
+                      value != null && value !== "" && (
+                        <div
+                          key={label}
+                          className="flex items-start justify-between gap-2 py-1 dark:border-[#5F5959]"
+                        >
+                          <span className="text-[#010e30] text-[12px] dark:text-[#D6D6D6]">
+                            {label}
+                          </span>
+                          <span className="max-w-[65%] break-words text-right text-[11px] text-[#343e59] dark:text-[#D6D6D6]">
+                            {value}
+                          </span>
+                        </div>
+                      )
+                  )}
+                  {(Applicantbyid?.professionalExperience ??
+                    selectedApplicant.professionalExperience)?.length ? (
+                    (Applicantbyid?.professionalExperience ??
+                      selectedApplicant.professionalExperience)?.map((experience) => (
+                      <div
+                        key={experience._id}
+                        className="border-t border-[#EEF0F3] py-2 text-[13px] dark:border-[#5F5959]"
+                      >
+                        <div className="font-medium text-[#34415F] dark:text-white">
+                          {experience.jobRole || "Position"}
+                        </div>
+                        <div className="mt-1 flex justify-between gap-3 text-[13px] text-[#596780] dark:text-[#D6D6D6]">
+                          <span>{experience.organizationName || "—"}</span>
+                          <span>
+                            {formatApplicantDate(experience.fromDate)} -{" "}
+                            {formatApplicantDate(experience.toDate)}
+                          </span>
+                        </div>
+                        {experience.jobDescription && (
+                          <p className="mt-1 text-[#596780] dark:text-[#D6D6D6]">
+                            {experience.jobDescription}
+                          </p>
+                        )}
+                      </div>
+                    ))
+                  ) : (
+                    <p className="border-t border-[#EEF0F3] pt-2 text-[12px] text-[#010e30] dark:border-[#5F5959] dark:text-[#D6D6D6]">
+                      {/* No experience details provided */}
+                    </p>
+                  )}
+                </section>
+              </div>
+
+              <div className="space-y-3">
+                <section className="rounded-xl border border-[#E5E7EB] p-4 dark:border-[#5F5959]">
+                  <h3 className="mb-3 text-[14px] font-medium text-[#010E30] dark:text-white">
+                    Skills &amp; Expertise
+                  </h3>
+                  {applicationSkillGroups.length > 0 ? (
+                    <div className="space-y-3">
+                      {applicationSkillGroups.map((group) => (
+                        <div key={group.label}>
+                          <h4 className="mb-1 text-[12px] text-[#34415F] dark:text-[#D6D6D6]">
+                            {group.label}
+                          </h4>
+                          <div className="flex flex-wrap gap-2">
+                            {group.skills.map((skill, index) => (
+                              <span
+                                key={`${group.label}-${skill}-${index}`}
+                                className="rounded-full text-[11px] text-[#576CBC] dark:bg-[#292D3A] dark:text-[#A9B6F0]"
+                              >
+                                {skill}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
+                    <p className="text-[12px] text-[#596780] dark:text-[#D6D6D6]">
+                      No skills provided
+                    </p>
+                  )}
+                  {[
+                    [
+                      "Quran Reading",
+                      Applicantbyid?.quranReading ?? selectedApplicant.quranReading,
+                    ],
+                    ["Tajweed", Applicantbyid?.tajweed ?? selectedApplicant.tajweed],
+                    [
+                      "Arabic Speaking",
+                      Applicantbyid?.arabicSpeaking ??
+                        selectedApplicant.arabicSpeaking,
+                    ],
+                    [
+                      "Arabic Writing",
+                      Applicantbyid?.arabicWriting ??
+                        selectedApplicant.arabicWriting,
+                    ],
+                    [
+                      "English Speaking",
+                      Applicantbyid?.englishSpeaking ??
+                        selectedApplicant.englishSpeaking,
+                    ],
+                  ].some(([, value]) => value) && (
+                    <div className="mt-3 space-y-2 border-t border-[#EEF0F3] pt-3 text-[13px] dark:border-[#5F5959]">
+                      {[
+                        [
+                          "Quran Reading",
+                          Applicantbyid?.quranReading ??
+                            selectedApplicant.quranReading,
+                        ],
+                        [
+                          "Tajweed",
+                          Applicantbyid?.tajweed ?? selectedApplicant.tajweed,
+                        ],
+                        [
+                          "Arabic Speaking",
+                          Applicantbyid?.arabicSpeaking ??
+                            selectedApplicant.arabicSpeaking,
+                        ],
+                        [
+                          "Arabic Writing",
+                          Applicantbyid?.arabicWriting ??
+                            selectedApplicant.arabicWriting,
+                        ],
+                        [
+                          "English Speaking",
+                          Applicantbyid?.englishSpeaking ??
+                            selectedApplicant.englishSpeaking,
+                        ],
+                      ].map(
+                        ([label, value]) =>
+                          value && (
+                            <div
+                              key={label}
+                              className="flex justify-between gap-3 text-[#34415F] dark:text-[#D6D6D6]"
+                            >
+                              <span>{label}</span>
+                              <span>{value}</span>
+                            </div>
+                          )
+                      )}
+                    </div>
+                  )}
+                </section>
+
+                <section className="rounded-xl border border-[#E5E7EB] p-4 dark:border-[#5F5959]">
+                  <h3 className="mb-3 text-[14px] font-medium text-[#010E30] dark:text-white">
+                    Job Preferences
+                  </h3>
+                  {[
+                    [
+                      "Position",
+                      Applicantbyid?.positionApplied ??
+                        Applicantbyid?.position ??
+                        selectedApplicant.position,
+                    ],
+                    [
+                      "Current Salary",
+                      Applicantbyid?.currentSalary ??
+                        Applicantbyid?.currentCTC ??
+                        selectedApplicant.currentSalary ??
+                        selectedApplicant.currentCTC,
+                    ],
+                    [
+                      "Expected Salary",
+                      Applicantbyid?.expectedSalary ??
+                        selectedApplicant.expectedSalary,
+                    ],
+                    [
+                      "Employment Type",
+                      Applicantbyid?.employmentType ??
+                        selectedApplicant.employmentType,
+                    ],
+                    [
+                      "Teaching Mode",
+                      Array.isArray(applicantTeachingMode)
+                        ? applicantTeachingMode.join(", ")
+                        : applicantTeachingMode,
+                    ],
+                    [
+                      "Working Days",
+                      applicantWorkingDays?.join(", ") ??
+                        Applicantbyid?.preferedWorkingDays ??
+                        selectedApplicant.preferedWorkingDays,
+                    ],
+                    [
+                      "Joining Availability",
+                      Applicantbyid?.joiningAvailability ??
+                        selectedApplicant.joiningAvailability,
+                    ],
+                  ].map(([label, value]) => (
+                    <div
+                      key={label}
+                      className="flex items-start justify-between gap-4 py-1"
+                    >
+                      <span className="text-[#34415F] text-[12px] dark:text-[#D6D6D6]">
+                        {label}
+                      </span>
+                      <span className="max-w-[65%] text-[11px] break-words text-right text-[#596780] dark:text-[#D6D6D6]">
+                        {value || "—"}
+                      </span>
+                    </div>
+                  ))}
+                </section>
+
+                {applicantInterviewSchedule && (
+                  <section className="rounded-xl border border-[#E5E7EB] p-4 dark:border-[#5F5959]">
+                    <h3 className="mb-3 text-[14px] font-medium text-[#010E30] dark:text-white">
+                      Interview Schedule
+                    </h3>
+                    {[
+                      [
+                        "Interview Date",
+                        formatApplicantDate(
+                          applicantInterviewSchedule.interviewDate
+                        ),
+                      ],
+                      [
+                        "Interview Time",
+                        applicantInterviewSchedule.interviewTime,
+                      ],
+                      [
+                        "Interview Platform",
+                        applicantInterviewSchedule.interviewPlatform,
+                      ],
+                      [
+                        "Previous Interview Date",
+                        formatApplicantDate(
+                          applicantInterviewSchedule.previousInterviewDate
+                        ),
+                      ],
+                      [
+                        "Previous Interview Time",
+                        applicantInterviewSchedule.previousInterviewTime,
+                      ],
+                    ].map(([label, value]) => (
+                      <div
+                        key={label}
+                        className="flex items-start justify-between gap-4 border-t border-[#EEF0F3] py-2 text-[13px] dark:border-[#5F5959]"
+                      >
+                        <span className="text-[#34415F] dark:text-[#D6D6D6]">
+                          {label}
+                        </span>
+                        <span className="max-w-[65%] break-words text-right text-[#596780] dark:text-[#D6D6D6]">
+                          {value || "—"}
+                        </span>
+                      </div>
+                    ))}
+                    {applicantInterviewSchedule.interviewmeetinglink && (
+                      <a
+                        href={applicantInterviewSchedule.interviewmeetinglink}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="mt-2 inline-block text-[13px] text-[#5268BB] underline"
+                      >
+                        Open interview link
+                      </a>
+                    )}
+                  </section>
+                )}
+
+                <section className="rounded-xl border border-[#E5E7EB] p-4 dark:border-[#5F5959]">
+                  <h3 className="mb-3 text-[14px] font-medium text-[#000000] dark:text-white">
+                    Attachment
+                  </h3>
+                  {resumeImages ? (
+                    <div className="flex items-center justify-between gap-3 rounded-lg bg-[#F0F2FB] px-4 py-3 dark:bg-[#292D3A]">
+                      <span className="flex items-center gap-2 text-[13px] text-[#34415F] dark:text-white">
+                        <FileText className="h-5 w-5 text-[#E95B5B]" />
+                        Resume
+                      </span>
+                      <a
+                        href={resumeImages}
+                        target="_blank"
+                        rel="noreferrer"
+                        download
+                        className="text-[13px] font-medium text-[#5268BB] hover:underline"
+                      >
+                        View / Download
+                      </a>
+                    </div>
+                  ) : (
+                    <p className="text-[13px] text-[#596780] dark:text-[#D6D6D6]">
+                      No attachment provided
+                    </p>
+                  )}
+                </section>
+              </div>
+            </div>
+          </section>
+        </>
+        )
+      )}
+
+      {selectedApplicant && !isViewingApplicant() && (
         <>
           {/* Dimmed background that closes the panel on click */}
           <button
@@ -1276,7 +2773,7 @@ const handlesendupdate = async (id: string, status: string) => {
                   <div className="mt-1 text-[10px] text-[#0A0A14] font-medium flex items-center gap-2 dark:text-[#D6D6D6]">
                     <span>Applied for</span>
                     <span className="text-[#D28F35] px-3 py-1 text-sm rounded-md font-medium text-[10px]">
-                      {Applicantbyid?.positionApplied}
+                      {Applicantbyid?.position}
                     </span>
                   </div>
                 </div>

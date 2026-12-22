@@ -1,16 +1,16 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useState } from "react";
 import "react-datepicker/dist/react-datepicker.css";
 import { IoMdClose } from "react-icons/io";
 import { useRouter } from "next/navigation";
-import { FaEye, FaUserCircle } from "react-icons/fa";
+import { FaEye } from "react-icons/fa";
+import { AiOutlineMenuUnfold } from "react-icons/ai";
+import { IoPersonOutline } from "react-icons/io5";
 import { CheckCircle, MoreVertical, Search, User, XCircle } from "lucide-react";
 import BaseLayout3 from "@/app/(tenant)/modules/users/supervisor/components/BaseLayout3";
 import axios from "axios";
 import Pagination from "@/components/Pagination";
-import { AiOutlineMenuUnfold } from "react-icons/ai";
-import { IoPersonOutline } from "react-icons/io5";
 import { MdTune } from "react-icons/md";
 import { setTime } from "react-datepicker/dist/date_utils";
 import { getSocket } from "@/app/utils/socket";
@@ -52,22 +52,34 @@ interface Meeting {
     supervisorName: string;
     supervisorEmail: string;
     supervisorRole: string;
+    attendanceStatus?: string;
+    attendee?: string;
+  };
+  organizer?: {
+    organizerId?: string;
+    organizerName?: string;
+    organizerEmail?: string;
+    attendanceStatus?: string;
+    attendee?: string;
+    role?: string;
   };
   teachers: {
     teacherId: string;
     teacherName: string;
     teacherEmail: string;
+    attendanceStatus?: string;
     attendee?: string;
+    role?: string;
   }[];
 }
 
 const Meetings = () => {
   const router = useRouter();
-  const dropdownRef = useRef<HTMLDivElement>(null);
   const [activeTab, setActiveTab] = useState<string>("upcoming");
   const [selectedItemId, setSelectedItemId] = useState<string | null>(null);
   const [isRescheduleModalOpen, setIsRescheduleModalOpen] = useState(false);
   const [rescheduleReason, setRescheduleReason] = useState("");
+  const [isRescheduling, setIsRescheduling] = useState(false);
   const [success, setSuccess] = useState(false);
   const [failed, setFailed] = useState(false);
   const [failedMessage, setFailedMessage] = useState("");
@@ -77,8 +89,13 @@ const Meetings = () => {
   const itemsPerPage = 10;
   const [completedData, setCompletedData] = useState<Meeting[]>([]);
   const [upcomingClasses, setUpcomingClasses] = useState<Meeting[]>([]);
+  const [openAttendeeListId, setOpenAttendeeListId] = useState<string | null>(null);
+  const [currentAdmin, setCurrentAdmin] = useState({
+    id: "",
+    name: "",
+    email: "",
+  });
   const [showModal, setShowModal] = useState(false);
-  const [openTeacherDropdownId, setOpenTeacherDropdownId] = useState<string | null>(null);
   const [selectedMeetingDetails, setSelectedMeetingDetails] = useState<Meeting | null>(null);
   const [isMeetingDetailsModalOpen, setIsMeetingDetailsModalOpen] = useState(false);
   const [rescheduleDate, setRescheduleDate] = useState("");
@@ -97,23 +114,16 @@ const Meetings = () => {
     toDate: "",
   });
 
-  const toggleTeacherDropdown = (id: string) => {
-    setOpenTeacherDropdownId((prev) => (prev === id ? null : id));
-  };
-
   useEffect(() => {
     Modal.setAppElement("body");
-  }, []);
-
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setOpenTeacherDropdownId(null);
-      }
-    };
-
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
+    setCurrentAdmin({
+      id:
+        localStorage.getItem("AdminPortalUserId") ||
+        localStorage.getItem("AdminPortalId") ||
+        "",
+      name: localStorage.getItem("AdminPortalName") || "",
+      email: localStorage.getItem("AdminPortalEmail") || "",
+    });
   }, []);
 
   const [teachers, setTeachers] = useState<
@@ -181,7 +191,7 @@ const Meetings = () => {
     const fetchMeetings = async () => {
       try {
         const response = await axios.get(
-          `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.ADMIN_MEETING.GET_LIST}`,
+          `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.MEETING.GET_SUPERVISOR_MEETING}`,
           {
             headers: {
               "Content-Type": "application/json",
@@ -190,21 +200,121 @@ const Meetings = () => {
           }
         );
 
-        const apiMeetings = response.data.data?.meetings || [];
-        const groupedMeetings = apiMeetings.map((group: any) => {
-          const firstRecord = group.records[0];
+        const apiMeetings =
+          response.data.meetings || response.data.data?.meetings || [];
+        const meetingsById = new Map<string, any[]>();
+        apiMeetings.forEach((meeting: any) => {
+          const records = Array.isArray(meeting.records)
+            ? meeting.records
+            : [meeting];
+          records.forEach((record: any) => {
+            if (!record) return;
+            const meetingId =
+              meeting.meetingId || record.meetingId || record._id;
+            const groupedRecords = meetingsById.get(meetingId) || [];
+            groupedRecords.push(record);
+            meetingsById.set(meetingId, groupedRecords);
+          });
+        });
+
+        const groupedMeetings = Array.from(meetingsById.entries()).map(
+          ([meetingId, records]) => {
+          const firstRecord = records[0];
+          const attendees = records.flatMap((record: any) => [
+            ...(Array.isArray(record.teacher)
+              ? record.teacher
+              : record.teacher
+                ? [record.teacher]
+                : []),
+            ...(Array.isArray(record.participants)
+              ? record.participants
+              : record.participants
+                ? [record.participants]
+                : []),
+          ]);
+          const uniqueAttendees = Array.from(
+            new Map(
+              attendees.map((attendee: any) => {
+                const id =
+                  attendee.teacherId ||
+                  attendee.participantId ||
+                  attendee._id ||
+                  `${attendee.teacherName || attendee.participantName}-${attendee.teacherEmail || attendee.participantEmail}`;
+                return [
+                  id,
+                  {
+                    teacherId: attendee.teacherId || attendee.participantId || id,
+                    teacherName:
+                      attendee.teacherName ||
+                      attendee.participantName ||
+                      attendee.name ||
+                      "Participant",
+                    teacherEmail:
+                      attendee.teacherEmail ||
+                      attendee.participantEmail ||
+                      attendee.email ||
+                      "",
+                    attendanceStatus:
+                      attendee.attendanceStatus || attendee.attendee,
+                    attendee:
+                      attendee.attendanceStatus || attendee.attendee,
+                    role:
+                      attendee.role ||
+                      (["teacher", "supervisor", "admin", "academiccoach"].includes(
+                        attendee.attendee?.toLowerCase()
+                      )
+                        ? attendee.attendee
+                        : undefined),
+                  },
+                ];
+              })
+            ).values()
+          );
+
           return {
-            _id: firstRecord._id,
-            meetingId: group.meetingId,
-            meetingName: firstRecord.meetingName,
-            meetingStatus: firstRecord.meetingStatus,
-            selectedDate: firstRecord.selectedDate,
-            startTime: firstRecord.startTime,
-            endTime: firstRecord.endTime,
-            description: firstRecord.description,
-            createdDate: firstRecord.createdDate,
-            createdBy: firstRecord.createdBy,
-            teachers: group.records.map((rec: any) => rec.teacher[0]),
+            _id: firstRecord._id || firstRecord.meetingId,
+            meetingId,
+            meetingName: firstRecord.meetingName || "Meeting",
+            meetingStatus: firstRecord.meetingStatus || "Scheduled",
+            selectedDate: firstRecord.selectedDate || "",
+            startTime: firstRecord.startTime || "",
+            endTime: firstRecord.endTime || "",
+            description: firstRecord.description || "",
+            createdDate: firstRecord.createdDate || "",
+            createdBy:
+              firstRecord.createdBy ||
+              firstRecord.organizer?.organizerName ||
+              "Admin",
+            supervisor: {
+              supervisorId:
+                firstRecord.organizer?.organizerId ||
+                firstRecord.supervisor?.supervisorId ||
+                "",
+              supervisorName:
+                firstRecord.organizer?.organizerName ||
+                firstRecord.supervisor?.supervisorName ||
+                "",
+              supervisorEmail:
+                firstRecord.organizer?.organizerEmail ||
+                firstRecord.supervisor?.supervisorEmail ||
+                "",
+              supervisorRole:
+                firstRecord.organizer?.role ||
+                firstRecord.supervisor?.supervisorRole ||
+                "",
+              attendanceStatus:
+                firstRecord.organizer?.attendanceStatus ||
+                firstRecord.organizer?.attendee ||
+                firstRecord.supervisor?.attendanceStatus ||
+                firstRecord.supervisor?.attendee,
+              attendee:
+                firstRecord.organizer?.attendanceStatus ||
+                firstRecord.organizer?.attendee ||
+                firstRecord.supervisor?.attendanceStatus ||
+                firstRecord.supervisor?.attendee,
+            },
+            organizer: firstRecord.organizer,
+            teachers: uniqueAttendees,
             duration: firstRecord.duration || "",
             meetingminutes: firstRecord.meetingminutes || "",
           };
@@ -254,6 +364,7 @@ const Meetings = () => {
     const filtered = dataToShow.filter((item) => {
       const combinedFields = [
         item._id,
+        item.meetingId,
         item.meetingName,
         item.meetingStatus,
         item.selectedDate,
@@ -340,60 +451,121 @@ const Meetings = () => {
       !rescheduleDate ||
       !rescheduleTime ||
       !rescheduleEndTime ||
-      !rescheduleReason ||
       !selectedItemId
     ) {
       toast.error(AppValidationMessages.MEETING.FILL_ALL_FIELDS);
       return;
     }
 
-    const endTime = rescheduleEndTime;
-    if (!endTime) {
-      toast.error(AppValidationMessages.MEETING.END_TIME_REQUIRED);
+    if (rescheduleEndTime <= rescheduleTime) {
+      toast.error("End time must be after start time.");
+      return;
+    }
+
+    const selectedMeeting = upcomingClasses.find(
+      (meeting) => meeting._id === selectedItemId
+    );
+    if (!selectedMeeting) {
+      toast.error("Meeting could not be found.");
       return;
     }
 
     try {
       const token = localStorage.getItem("AdminAuthToken");
-      const selectedMeeting = upcomingClasses.find(
-        (m) => m._id === selectedItemId
-      );
-      const meetingIdToSend = selectedMeeting?.meetingId;
-      const response = await fetch(
-        `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.ADMIN_MEETING.UPDATE}/${meetingIdToSend}`,
+      if (!token) {
+        toast.error("Please sign in again.");
+        return;
+      }
+
+      setIsRescheduling(true);
+      const requestBody = {
+        selectedDate: rescheduleDate,
+        startTime: rescheduleTime,
+        endTime: rescheduleEndTime,
+        description: rescheduleReason.trim(),
+      };
+      const response = await axios.put(
+        `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.MEETING.GET_SUPERVISOR_MEET}/${selectedMeeting.meetingId}`,
+        requestBody,
         {
-          method: "PUT",
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
-          body: JSON.stringify({
-            selectedDate: rescheduleDate,
-            startTime: rescheduleTime,
-            endTime: rescheduleEndTime,
-            description: rescheduleReason,
-            meetingStatus: "Rescheduled",
-          }),
         }
       );
-
-      const result = await response.json();
-
-      if (!response.ok) {
-        console.error("Backend error:", result);
-        throw new Error(result.message || "Failed to update meeting");
-      }
-
+      const responseMeetingData =
+        response.data?.meeting ||
+        response.data?.data?.meeting ||
+        response.data?.data ||
+        {};
+      const responseMeeting =
+        responseMeetingData && typeof responseMeetingData === "object"
+          ? responseMeetingData
+          : {};
+      const updatedMeeting = {
+        ...selectedMeeting,
+        ...(typeof responseMeeting === "object" ? responseMeeting : {}),
+        selectedDate: responseMeeting.selectedDate || requestBody.selectedDate,
+        startTime: responseMeeting.startTime || requestBody.startTime,
+        endTime: responseMeeting.endTime || requestBody.endTime,
+        description:
+          responseMeeting.description ?? requestBody.description,
+        meetingStatus: responseMeeting.meetingStatus || "Rescheduled",
+      };
+      const updateMeetingRows = (meetings: Meeting[]) =>
+        meetings.map((meeting) =>
+          meeting.meetingId === selectedMeeting.meetingId
+            ? { ...meeting, ...updatedMeeting }
+            : meeting
+        );
+      setUpcomingClasses(updateMeetingRows);
+      setCompletedData(updateMeetingRows);
+      setFilteredMeetings((meetings) =>
+        meetings.map((meeting) =>
+          meeting.meetingId === selectedMeeting.meetingId
+            ? { ...meeting, ...updatedMeeting }
+            : meeting
+        )
+      );
       setSuccess(true);
 
       setTimeout(() => {
-        setShowSuccess(false);
+        setSuccess(false);
         setIsRescheduleModalOpen(false);
         setRescheduleReason("");
+        setSelectedItemId(null);
       }, 2000);
     } catch (error) {
       console.error("Error during rescheduling:", error);
-      toast.error(AppFailureToastMessages.MEETING_RESCHEDULE);
+      if (axios.isAxiosError(error)) {
+        const status = error.response?.status;
+        const data = error.response?.data as
+          | { message?: unknown; error?: unknown }
+          | undefined;
+        const backendMessage =
+          typeof data?.message === "string"
+            ? data.message
+            : typeof data?.error === "string"
+              ? data.error
+              : data?.error &&
+                  typeof data.error === "object" &&
+                  "message" in data.error &&
+                  typeof data.error.message === "string"
+                ? data.error.message
+                : "";
+        toast.error(
+          status === 400
+            ? backendMessage || "Unable to reschedule the meeting."
+            : status === 404
+              ? "Meeting could not be found."
+              : AppFailureToastMessages.MEETING_RESCHEDULE
+        );
+      } else {
+        toast.error(AppFailureToastMessages.MEETING_RESCHEDULE);
+      }
+    } finally {
+      setIsRescheduling(false);
     }
   };
 
@@ -418,6 +590,135 @@ const Meetings = () => {
     } else {
       console.error("Meeting not found for ID:", meetingId);
     }
+  };
+
+  const formatRoleLabel = (role?: string) => {
+    if (!role) return "";
+    const normalizedRole = role.toLowerCase().replace(/[\s_-]/g, "");
+    const roleLabels: Record<string, string> = {
+      academiccoach: "Academic Coach",
+      admin: "Admin",
+      supervisor: "Supervisor",
+      teacher: "Teacher",
+    };
+    return (
+      roleLabels[normalizedRole] ||
+      role.replace(/[_-]/g, " ").replace(/^\w/, (letter) => letter.toUpperCase())
+    );
+  };
+
+  const getMeetingAttendees = (meeting: Meeting) => {
+    const normalizeStatus = (status?: string | null) => {
+      const normalized = status?.trim().toLowerCase();
+      return normalized === "present" || normalized === "absent"
+        ? normalized
+        : undefined;
+    };
+    const organizerId =
+      meeting.organizer?.organizerId || meeting.supervisor?.supervisorId || "";
+    const organizerEmail =
+      meeting.organizer?.organizerEmail ||
+      meeting.supervisor?.supervisorEmail ||
+      "";
+    const organizerName =
+      meeting.organizer?.organizerName ||
+      meeting.supervisor?.supervisorName ||
+      meeting.createdBy ||
+      "Unknown";
+    const organizerStatus =
+      normalizeStatus(
+        meeting.organizer?.attendanceStatus || meeting.organizer?.attendee,
+      ) ||
+      normalizeStatus(
+        meeting.supervisor?.attendanceStatus || meeting.supervisor?.attendee,
+      );
+    const matchesOrganizer = (attendee: (typeof meeting.teachers)[number]) => {
+      const attendeeId = attendee.teacherId?.trim().toLowerCase() || "";
+      const attendeeEmail = attendee.teacherEmail?.trim().toLowerCase() || "";
+      const attendeeName = attendee.teacherName?.trim().toLowerCase() || "";
+      return (
+        (!!organizerId && attendeeId === organizerId.trim().toLowerCase()) ||
+        (!!organizerEmail &&
+          attendeeEmail === organizerEmail.trim().toLowerCase()) ||
+        (!!organizerName &&
+          attendeeName === organizerName.trim().toLowerCase())
+      );
+    };
+    const sourceAttendees = [...(meeting.teachers || [])];
+    if (organizerName && !sourceAttendees.some(matchesOrganizer)) {
+      sourceAttendees.push({
+        teacherId: organizerId || `organizer-${meeting.meetingId}`,
+        teacherName: organizerName,
+        teacherEmail: organizerEmail,
+        role: meeting.organizer?.role || meeting.supervisor?.supervisorRole || "organizer",
+        attendanceStatus: organizerStatus,
+        attendee: organizerStatus || "absent",
+      });
+    }
+
+    const uniqueAttendees: (typeof sourceAttendees) = [];
+    sourceAttendees.forEach((attendee) => {
+      const attendeeId = attendee.teacherId?.trim().toLowerCase() || "";
+      const attendeeEmail = attendee.teacherEmail?.trim().toLowerCase() || "";
+      const attendeeName = attendee.teacherName
+        ?.trim()
+        .replace(/\s+/g, " ")
+        .toLowerCase() || "";
+      const isOrganizer = matchesOrganizer(attendee);
+      const status =
+        (isOrganizer ? organizerStatus : undefined) ||
+        normalizeStatus(attendee.attendanceStatus) ||
+        normalizeStatus(attendee.attendee) ||
+        "absent";
+      const duplicateIndex = uniqueAttendees.findIndex((existing) => {
+        const existingId = existing.teacherId?.trim().toLowerCase() || "";
+        const existingEmail = existing.teacherEmail?.trim().toLowerCase() || "";
+        const existingName =
+          existing.teacherName
+            ?.trim()
+            .replace(/\s+/g, " ")
+            .toLowerCase() || "";
+        return (
+          (!!attendeeId && attendeeId === existingId) ||
+          (!!attendeeEmail && attendeeEmail === existingEmail) ||
+          (!!attendeeName &&
+            attendeeName === existingName &&
+            (!attendeeId || !existingId) &&
+            (!attendeeEmail ||
+              !existingEmail ||
+              attendeeEmail === existingEmail))
+        );
+      });
+      if (duplicateIndex < 0) {
+        uniqueAttendees.push({
+          ...attendee,
+          attendanceStatus: status,
+          attendee: status,
+        });
+        return;
+      }
+
+      const existing = uniqueAttendees[duplicateIndex];
+      const mergedStatus =
+        existing.attendee === "present" || status === "present"
+          ? "present"
+          : "absent";
+      uniqueAttendees[duplicateIndex] = {
+        ...existing,
+        ...attendee,
+        attendanceStatus: mergedStatus,
+        attendee: mergedStatus,
+      };
+    });
+
+    return uniqueAttendees.map((attendee) => ({
+      ...attendee,
+      isMe:
+        (!!currentAdmin.id && attendee.teacherId === currentAdmin.id) ||
+        (!!currentAdmin.email &&
+          attendee.teacherEmail.trim().toLowerCase() ===
+            currentAdmin.email.trim().toLowerCase()),
+    }));
   };
 
   const isStartMeetingNow = (
@@ -529,6 +830,9 @@ const Meetings = () => {
                           Attendees
                         </th>
                         <th className="text-left px-4 py-3 font-medium border border-[#4C6993] dark:border-[#6087C0]">
+                          Organizer
+                        </th>
+                        <th className="text-left px-4 py-3 font-medium border border-[#4C6993] dark:border-[#6087C0]">
                           Date
                         </th>
                         <th className="text-left px-4 py-3 font-medium border border-[#4C6993] dark:border-[#6087C0] ">
@@ -553,49 +857,72 @@ const Meetings = () => {
                           }`}
                         >
                           <td className="px-3 py-2 text-[#3D8FDE] font-medium text-left w-[180px] break-words whitespace-normal">
-                            {item._id}
+                            {item.meetingId}
                           </td>
                           <td className="px-3 py-2 text-[#17243E] dark:text-[#FDFDFD] text-left w-[250px] break-words whitespace-normal">
                             {item.meetingName}
                           </td>
                           <td className="px-3 py-2 text-left text-[#17243E] dark:text-[#FDFDFD]">
                             <div className="relative">
-                              {item.teachers?.length > 1 ? (
+                              {(() => {
+                                const attendees = getMeetingAttendees(item);
+                                return attendees.length > 0 ? (
                                 <>
                                   <button
+                                    type="button"
                                     onClick={() =>
-                                      toggleTeacherDropdown(item._id)
+                                      setOpenAttendeeListId((previous) =>
+                                        previous === item._id ? null : item._id
+                                      )
                                     }
-                                    className="flex items-center gap-2 font-medium hover:text-[#5c5c5c] dark:hover:text-[#5c5c5c]"
+                                    className="flex items-center gap-2 font-medium hover:text-[#5c5c5c] dark:hover:text-[#d1d1d1]"
                                   >
                                     <AiOutlineMenuUnfold />
-                                    View List
+                                    View List ({attendees.length})
                                   </button>
-                                  {openTeacherDropdownId === item._id && (
-                                    <div className="absolute z-10 mt-2 w-48 bg-white rounded shadow-lg p-2 dark:bg-[#343434]">
-                                      {item.teachers.map((teacher, idx) => (
+                                  {openAttendeeListId === item._id && (
+                                    <div className="absolute z-20 mt-2 w-72 rounded bg-white p-3 shadow-lg dark:bg-[#343434]">
+                                      {attendees.map((attendee) => (
                                         <div
-                                          key={idx}
-                                          className="py-1 text-[#17243E] dark:text-[#FDFDFD]"
+                                          key={attendee.teacherId}
+                                          className="flex items-start gap-2 border-b py-2 last:border-0"
                                         >
-                                          <span className="flex items-center gap-2">
-                                            <IoPersonOutline />
-                                            {teacher.teacherName}
-                                          </span>
+                                          <IoPersonOutline className="mt-1 shrink-0" />
+                                          <div className="min-w-0">
+                                            <div className="font-medium">
+                                              {attendee.teacherName}
+                                              {attendee.role &&
+                                                ` (${formatRoleLabel(attendee.role)})`}
+                                              {attendee.isMe && " (Me)"}
+                                            </div>
+                                            {attendee.teacherEmail && (
+                                              <div className="truncate text-xs text-gray-500 dark:text-gray-300">
+                                                {attendee.teacherEmail}
+                                              </div>
+                                            )}
+                                          </div>
                                         </div>
                                       ))}
                                     </div>
                                   )}
                                 </>
                               ) : (
-                                <span className="flex items-center gap-2 font-medium">
-                                  <IoPersonOutline />
-                                  {item.teachers?.length > 0
-                                    ? item.teachers[0].teacherName
-                                    : "No teacher assigned"}
-                                </span>
-                              )}
+                                <span>No participants assigned</span>
+                                );
+                              })()}
                             </div>
+                          </td>
+                          <td className="px-3 py-2 text-left text-[#17243E] dark:text-[#FDFDFD]">
+                            <div className="font-medium">
+                              {item.supervisor?.supervisorName ||
+                                item.createdBy ||
+                                "Unknown"}
+                            </div>
+                            {item.supervisor?.supervisorRole && (
+                              <div className="text-xs text-gray-500 dark:text-gray-400">
+                                {formatRoleLabel(item.supervisor.supervisorRole)}
+                              </div>
+                            )}
                           </td>
                           <td className="px-3 py-2 text-[#17243E] dark:text-[#FDFDFD] text-left">
                             {new Date(item.selectedDate)
@@ -691,6 +1018,12 @@ const Meetings = () => {
                                         setIsRescheduleModalOpen(true);
                                         setSelectedItemId(item._id);
                                         setSelectedMeetingDetails(item);
+                                        setRescheduleDate(
+                                          item.selectedDate.split("T")[0]
+                                        );
+                                        setRescheduleTime(item.startTime);
+                                        setRescheduleEndTime(item.endTime);
+                                        setRescheduleReason(item.description || "");
                                         setIsDetailsModalOpen(false);
                                       }}
                                       className="block w-full px-4 py-2 text-left text-[12px] text-slate-600"
@@ -913,25 +1246,34 @@ const Meetings = () => {
                 <span>Attendance</span>
               </div>
               <div className="divide-y max-h-40 overflow-y-auto text-sm">
-                {selectedMeetingDetails.teachers.map((teacher, index) => (
+                {getMeetingAttendees(selectedMeetingDetails).map(
+                  (teacher, index) => (
                   <div
-                    key={index}
+                    key={
+                      teacher.teacherId ||
+                      teacher.teacherEmail ||
+                      `${teacher.teacherName}-${index}`
+                    }
                     className="flex justify-between items-center px-4 py-2"
                   >
                     <span className="text-[#4F46E5]">
-                      {teacher.teacherName}
+                      {teacher.teacherName || "Unknown attendee"}
                     </span>
                     <span
                       className={`text-lg ${
-                        teacher.attendee === "present"
+                        (teacher.attendanceStatus || teacher.attendee) === "present"
                           ? "text-green-600"
                           : "text-red-500"
                       }`}
                     >
-                      {teacher.attendee === "present" ? "✔" : "✘"}
+                      {(teacher.attendanceStatus || teacher.attendee) ===
+                      "present"
+                        ? "✔"
+                        : "✘"}
                     </span>
                   </div>
-                ))}
+                  ),
+                )}
               </div>
             </div>
             <div className="mb-6">
@@ -969,6 +1311,7 @@ const Meetings = () => {
               placeholder="Type here..."
               value={rescheduleReason}
               onChange={(e) => setRescheduleReason(e.target.value)}
+              disabled={isRescheduling}
             />
 
             {/* Date and Time Row */}
@@ -982,6 +1325,7 @@ const Meetings = () => {
                     type="date"
                     value={rescheduleDate}
                     onChange={(e) => setRescheduleDate(e.target.value)}
+                    disabled={isRescheduling}
                     className="w-full text-xs px-4 py-2 border border-[#D9D9D9] rounded-md text-[#0D0E25] focus:outline-none dark:bg-[#343434] dark:border-[#5C5C5C] dark:text-white"
                   />
                 </div>
@@ -996,6 +1340,7 @@ const Meetings = () => {
                     type="time"
                     value={rescheduleTime}
                     onChange={(e) => setRescheduleTime(e.target.value)}
+                    disabled={isRescheduling}
                     className="w-full text-sm px-4 py-2 border border-[#D9D9D9] rounded-md text-[#0D0E25] focus:outline-none dark:bg-[#343434] dark:border-[#5C5C5C] dark:text-white"
                   />
                 </div>
@@ -1010,6 +1355,7 @@ const Meetings = () => {
                     type="time"
                     value={rescheduleEndTime}
                     onChange={(e) => setRescheduleEndTime(e.target.value)}
+                    disabled={isRescheduling}
                     className="w-full text-sm px-4 py-2 border border-[#D9D9D9] rounded-md text-[#0D0E25] focus:outline-none dark:bg-[#343434] dark:border-[#5C5C5C] dark:text-white"
                   />
                 </div>
@@ -1020,15 +1366,17 @@ const Meetings = () => {
             <div className="flex justify-end gap-3 border-t pt-4 dark:border-[#5C5C5C]  ">
               <button
                 onClick={() => setIsRescheduleModalOpen(false)}
+                disabled={isRescheduling}
                 className="px-6 py-2 rounded-md border border-[#576CBC] font-semibold text-[#576CBC] transition"
               >
                 Cancel
               </button>
               <button
                 onClick={handleRescheduleSubmit}
+                disabled={isRescheduling}
                 className="px-6 py-2 rounded-md bg-[#576CBC] text-white font-semibold  transition"
               >
-                Submit
+                {isRescheduling ? "Saving..." : "Submit"}
               </button>
             </div>
           </div>

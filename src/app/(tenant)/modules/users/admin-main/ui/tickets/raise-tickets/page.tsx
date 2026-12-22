@@ -12,7 +12,12 @@ import {
 import { BsThreeDotsVertical } from "react-icons/bs";
 import { AppApiEndpoints } from "@/app/_components/contents/api-endpoints";
 import ViewTicketModal from "../ViewTicketsModal";
+import RaiseTicketModal from "../RaiseTicketModal";
 
+interface RaiseTicketsContentProps {
+    actorRole?: string;
+    tokenStorageKey?: string;
+}
 
 interface RaisedTicketItem {
     ticketId: string;
@@ -82,7 +87,10 @@ const statusBadgeClass = (status: string) => {
     }
 };
 
-export default function RaiseTicketsContent() {
+export default function RaiseTicketsContent({
+    actorRole = "ADMIN",
+    tokenStorageKey = "AdminAuthToken",
+}: RaiseTicketsContentProps) {
     const [tickets, setTickets] = useState<RaisedTicketItem[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const [loadError, setLoadError] = useState<string | null>(null);
@@ -93,6 +101,8 @@ export default function RaiseTicketsContent() {
     const [currentPage, setCurrentPage] = useState(1);
     const [openMenu, setOpenMenu] = useState<string | null>(null);
     const [viewTicketModal, setViewTicketModal] = useState<RaisedTicketItem | null>(null);
+    const [showRaiseTicket, setShowRaiseTicket] = useState(false);
+    const [refreshVersion, setRefreshVersion] = useState(0);
 
     const itemsPerPage = 10;
 
@@ -103,13 +113,13 @@ export default function RaiseTicketsContent() {
             setIsLoading(true);
             setLoadError(null);
             try {
-                const token = localStorage.getItem("AdminAuthToken");
+                const token = localStorage.getItem(tokenStorageKey);
                 if (!token) {
                     throw new Error("Your session has expired. Please sign in again.");
                 }
 
                 const response = await fetch(
-                    `${AppApiEndpoints.API_END_POINT.replace(/\/$/, "")}${AppApiEndpoints.TICKET.GET_TICKETS}?view=raised&role=ADMIN`,
+                    `${AppApiEndpoints.API_END_POINT.replace(/\/$/, "")}${AppApiEndpoints.TICKET.GET_TICKETS}?view=raised&role=${encodeURIComponent(actorRole)}`,
                     {
                         headers: { Authorization: `Bearer ${token}` },
                         signal: controller.signal,
@@ -153,7 +163,7 @@ export default function RaiseTicketsContent() {
 
         void loadTickets();
         return () => controller.abort();
-    }, []);
+    }, [actorRole, refreshVersion, tokenStorageKey]);
 
     const categoryOptions = useMemo(() => Array.from(new Set(tickets.map((t) => t.category))).filter(Boolean), [tickets]);
     const priorityOptions = useMemo(() => Array.from(new Set(tickets.map((t) => t.priority))).filter(Boolean), [tickets]);
@@ -203,6 +213,17 @@ export default function RaiseTicketsContent() {
 
     return (
         <div className="flex flex-col space-y-6">
+            {actorRole.toUpperCase() !== "ADMIN" && (
+                <div className="flex justify-end">
+                    <button
+                        type="button"
+                        onClick={() => setShowRaiseTicket(true)}
+                        className="rounded-lg bg-[#576CBC] px-4 py-2 text-xs font-medium text-white transition-colors hover:bg-[#4659a3]"
+                    >
+                        Raise Ticket
+                    </button>
+                </div>
+            )}
             <div className="bg-white rounded-xl shadow-lg dark:bg-[#343434] overflow-hidden border-t border-[#E6EAF2] dark:border-[#3F3F3F]">
                 <div className="grid grid-cols-1 border-b border-[#E6EAF2] dark:border-[#3F3F3F] md:grid-cols-3">
                     <div className="flex h-12 items-center border-b border-[#E6EAF2] px-4 dark:border-[#3F3F3F] md:border-b-0 md:border-r">
@@ -361,6 +382,19 @@ export default function RaiseTicketsContent() {
             )}
 
             {viewTicketModal && <ViewTicketModal ticket={viewTicketModal} onClose={() => setViewTicketModal(null)} priorityBadgeClass={priorityBadgeClass} />}
+            {showRaiseTicket && (
+                <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/50 p-4">
+                    <div className="w-full max-w-2xl overflow-hidden rounded-xl bg-white shadow-xl dark:bg-[#2C2C2C]">
+                        <RaiseTicketModal
+                            tokenStorageKey={tokenStorageKey}
+                            onClose={() => {
+                                setShowRaiseTicket(false);
+                                setRefreshVersion((version) => version + 1);
+                            }}
+                        />
+                    </div>
+                </div>
+            )}
         </div>
     );
 }

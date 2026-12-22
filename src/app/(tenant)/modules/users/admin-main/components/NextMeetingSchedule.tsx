@@ -54,7 +54,7 @@ const NextMeetingSchedule = () => {
           return;
         }
 
-        const res = await axios.get(`${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.ADMIN_MEETING.GET_LIST}`, {
+        const res = await axios.get(`${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.MEETING.GET_SUPERVISOR_MEETING}`, {
           headers: {
             "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
@@ -62,51 +62,163 @@ const NextMeetingSchedule = () => {
         });
 
         // Transform the response
-        const apiMeetings = res.data.data?.meetings || [];
-        const meetings: AdminMeeting[] = apiMeetings.map((group: any) => {
-          const firstRecord = group.records[0];
+        const apiMeetings =
+          res.data.meetings || res.data.data?.meetings || [];
+        const meetingsById = new Map<string, any[]>();
+        apiMeetings.forEach((meeting: any) => {
+          const records = Array.isArray(meeting.records)
+            ? meeting.records
+            : [meeting];
+          records.forEach((record: any) => {
+            if (!record) return;
+            const groupStatus = meeting.meetingStatus || meeting.status || "";
+            const groupIsCompleted =
+              typeof groupStatus === "string" &&
+              groupStatus.trim().toLowerCase() === "completed";
+            const recordStatus = record.meetingStatus || record.status || "";
+            const meetingStatus = groupIsCompleted
+              ? groupStatus
+              : recordStatus || groupStatus;
+            const meetingId =
+              meeting.meetingId || record.meetingId || record._id;
+            const groupedRecords = meetingsById.get(meetingId) || [];
+            groupedRecords.push({ ...record, meetingStatus });
+            meetingsById.set(meetingId, groupedRecords);
+          });
+        });
+
+        const meetings: AdminMeeting[] = Array.from(
+          meetingsById.entries()
+        ).map(([meetingId, records]) => {
+          const firstRecord = records[0];
+          const meetingStatus = records.some(
+            (record: any) =>
+              [record.meetingStatus, record.status].some(
+                (status) =>
+                  typeof status === "string" &&
+                  status.trim().toLowerCase() === "completed",
+              ),
+          )
+            ? "Completed"
+            : firstRecord.meetingStatus || "Scheduled";
+          const attendees = records.flatMap((record: any) => [
+            ...(Array.isArray(record.teacher)
+              ? record.teacher
+              : record.teacher
+                ? [record.teacher]
+                : []),
+            ...(Array.isArray(record.participants)
+              ? record.participants
+              : record.participants
+                ? [record.participants]
+                : []),
+          ]);
+          const teachers = Array.from(
+            new Map(
+              attendees.map((attendee: any) => {
+                const id =
+                  attendee.teacherId ||
+                  attendee.participantId ||
+                  attendee._id ||
+                  `${attendee.teacherName || attendee.participantName}-${attendee.teacherEmail || attendee.participantEmail}`;
+                return [
+                  id,
+                  {
+                    teacherId: attendee.teacherId || attendee.participantId || id,
+                    teacherName:
+                      attendee.teacherName ||
+                      attendee.participantName ||
+                      attendee.name ||
+                      "Participant",
+                    teacherEmail:
+                      attendee.teacherEmail ||
+                      attendee.participantEmail ||
+                      attendee.email ||
+                      "",
+                    _id: attendee._id || id,
+                  },
+                ];
+              })
+            ).values()
+          );
+
           return {
-            _id: firstRecord._id,
-            meetingId: group.meetingId,
-            meetingName: firstRecord.meetingName,
-            meetingStatus: firstRecord.meetingStatus,
-            selectedDate: firstRecord.selectedDate,
-            startTime: firstRecord.startTime,
-            endTime: firstRecord.endTime,
-            description: firstRecord.description,
-            createdDate: firstRecord.createdDate,
-            createdBy: firstRecord.createdBy,
-            teachers: group.records.map((rec: any) => rec.teacher[0]),
+            _id: firstRecord._id || firstRecord.meetingId,
+            meetingId,
+            meetingName: firstRecord.meetingName || "Meeting",
+            meetingStatus,
+            selectedDate: firstRecord.selectedDate || "",
+            startTime: firstRecord.startTime || "",
+            endTime: firstRecord.endTime || "",
+            description: firstRecord.description || "",
+            createdDate: firstRecord.createdDate || "",
+            createdBy:
+              firstRecord.createdBy ||
+              firstRecord.organizer?.organizerName ||
+              "Admin",
+            teachers,
             status: firstRecord.status,
             updatedDate: firstRecord.updatedDate,
             updatedBy: firstRecord.updatedBy,
           };
         });
 
-        // Find the next upcoming meeting
+        // Keep a currently active meeting joinable; otherwise select only future starts.
         const now = new Date();
-        const upcoming = meetings
-          .filter((m) => {
-            if (!m.startTime || !m.endTime || !m.selectedDate) return false;
-            const [startHour, startMinute] = m.startTime.split(":").map(Number);
-            const [endHour, endMinute] = m.endTime.split(":").map(Number);
-            const startDateTime = new Date(m.selectedDate);
-            startDateTime.setHours(startHour, startMinute, 0, 0);
-            const endDateTime = new Date(m.selectedDate);
-            endDateTime.setHours(endHour, endMinute, 0, 0);
-            return endDateTime > now;
+        const getMeetingTimes = (meeting: AdminMeeting) => {
+          if (!meeting.startTime || !meeting.endTime || !meeting.selectedDate) {
+            return null;
+          }
+          const [startHour, startMinute] = meeting.startTime.split(":").map(Number);
+          const [endHour, endMinute] = meeting.endTime.split(":").map(Number);
+          if (
+            !Number.isFinite(startHour) ||
+            !Number.isFinite(startMinute) ||
+            !Number.isFinite(endHour) ||
+            !Number.isFinite(endMinute)
+          ) {
+            return null;
+          }
+          const startDateTime = new Date(meeting.selectedDate);
+          startDateTime.setHours(startHour, startMinute, 0, 0);
+          const endDateTime = new Date(meeting.selectedDate);
+          endDateTime.setHours(endHour, endMinute, 0, 0);
+          return Number.isNaN(startDateTime.getTime()) ||
+            Number.isNaN(endDateTime.getTime())
+            ? null
+            : { startDateTime, endDateTime };
+        };
+        const activeOrUpcoming = meetings.filter((meeting) => {
+          if (meeting.meetingStatus.trim().toLowerCase() === "completed") {
+            return false;
+          }
+          const meetingTimes = getMeetingTimes(meeting);
+          return meetingTimes !== null && meetingTimes.endDateTime > now;
+        });
+        const ongoingMeeting = activeOrUpcoming
+          .filter((meeting) => {
+            const meetingTimes = getMeetingTimes(meeting);
+            return meetingTimes !== null && meetingTimes.startDateTime <= now;
           })
           .sort((a, b) => {
-            const [aHour, aMinute] = a.startTime.split(":").map(Number);
-            const aDateTime = new Date(a.selectedDate);
-            aDateTime.setHours(aHour, aMinute, 0, 0);
-            const [bHour, bMinute] = b.startTime.split(":").map(Number);
-            const bDateTime = new Date(b.selectedDate);
-            bDateTime.setHours(bHour, bMinute, 0, 0);
-            return aDateTime.getTime() - bDateTime.getTime();
-          })[0] || null;
+            const aStart = getMeetingTimes(a)?.startDateTime.getTime() ?? 0;
+            const bStart = getMeetingTimes(b)?.startDateTime.getTime() ?? 0;
+            return bStart - aStart;
+          })[0];
+        const nextMeeting = ongoingMeeting
+          ? ongoingMeeting
+          : activeOrUpcoming
+              .filter((meeting) => {
+                const meetingTimes = getMeetingTimes(meeting);
+                return meetingTimes !== null && meetingTimes.startDateTime > now;
+              })
+              .sort((a, b) => {
+                const aStart = getMeetingTimes(a)?.startDateTime.getTime() ?? 0;
+                const bStart = getMeetingTimes(b)?.startDateTime.getTime() ?? 0;
+                return aStart - bStart;
+              })[0] || null;
 
-        setClassData(upcoming);
+        setClassData(nextMeeting);
         setLoading(false);
       } catch (err: any) {
         setError("Failed to fetch meeting data");
@@ -176,6 +288,8 @@ router.push(`/modules/users/admin-main/ui/livemeeting?meetingId=${classData?.mee
   const progress =
     ((time.hours * 3600 + time.minutes * 60 + time.seconds) / (5 * 60 * 60)) *
     100;
+  const isCompletedMeeting =
+    classData?.meetingStatus.trim().toLowerCase() === "completed";
 
   if (loading) {
     return (
@@ -196,25 +310,35 @@ router.push(`/modules/users/admin-main/ui/livemeeting?meetingId=${classData?.mee
     return <div className="text-center text-red-500">Error: {error}</div>;
   }
 
+  if (!classData) {
+    return (
+      <div className="bg-[#71a1db] rounded-xl w-full shadow p-6 text-center text-white">
+        No upcoming meetings.
+      </div>
+    );
+  }
+
   return (
     <div className="bg-[#71a1db] rounded-xl w-full shadow flex items-center justify-between text-white">
       <div className="items-center p-2 px-8">
         <h3 className="text-[13px] font-medium pt-3">
-          Your Next Meeting is Scheduled In
+          {isMeetingOngoing
+            ? "Your Current Meeting"
+            : "Your Next Meeting is Scheduled In"}
         </h3>
         <div className="flex items-center space-x-8 py-2">
           <div className="flex items-center space-x-2">
             <p className="text-[13px]">
-              {classData?.meetingName || "Meeting"}
+              {classData.meetingName || "Meeting"}
             </p>
           </div>
           <div className="flex items-center space-x-2">
             <AiOutlineClockCircle className="w-[13px]" />
-            <p className="text-[13px]">{classData?.startTime}</p>
+            <p className="text-[13px]">{classData.startTime}</p>
           </div>
           <div className="flex items-center space-x-2">
             <p className="text-[13px]">
-              {classData?.selectedDate
+              {classData.selectedDate
                 ? new Date(classData.selectedDate).toLocaleDateString("en-US", {
                     month: "short",
                     day: "2-digit",
@@ -225,12 +349,12 @@ router.push(`/modules/users/admin-main/ui/livemeeting?meetingId=${classData?.mee
           </div>
           {classData?.teachers && classData.teachers.length > 0 && (
   <div className="relative">
-    <button
+    {/* <button
       className="px-3 py-1 bg-[#576CBC] text-white rounded  shadow text-xs font-medium"
       onClick={() => setShowTeacherList((prev) => !prev)}
     >
       View List
-    </button>
+    </button> */}
 
     {showTeacherList && (
       <div className="absolute mt-2 w-40 bg-white dark:bg-[#343434] border border-[#D4D4D4] rounded-lg overflow-hidden text-center">
@@ -257,7 +381,7 @@ router.push(`/modules/users/admin-main/ui/livemeeting?meetingId=${classData?.mee
         </div>
       </div>
       <div className="flex items-center space-x-2 px-14">
-        {isMeetingOngoing  ? (
+        {isMeetingOngoing && !isCompletedMeeting ? (
           <>
             <button
               onClick={handleStartClass}

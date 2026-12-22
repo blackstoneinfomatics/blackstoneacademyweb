@@ -47,6 +47,8 @@ interface TenantUsersResponse {
 
 interface TicketDetailsModalProps {
     ticket: TicketDetails;
+    actorRole?: string;
+    tokenStorageKey?: string;
     onClose: () => void;
     onUpdated: (status: "Acknowledged" | "Resolved" | "Forwarded") => void;
     priorityBadgeClass: (p: string) => string;
@@ -84,8 +86,18 @@ const resolveTenantId = (): string => {
     return "";
 };
 
-export default function TicketDetailsModal({ ticket, onClose, onUpdated, priorityBadgeClass }: TicketDetailsModalProps) {
+export default function TicketDetailsModal({
+    ticket,
+    actorRole = "ADMIN",
+    tokenStorageKey = "AdminAuthToken",
+    onClose,
+    onUpdated,
+    priorityBadgeClass,
+}: TicketDetailsModalProps) {
     const [isPortalReady, setIsPortalReady] = useState(false);
+    const nextRole = actorRole.toUpperCase() === "SUPERVISOR" ? "ADMIN" : "SUPERADMIN";
+    const nextRoleLabel = nextRole === "SUPERADMIN" ? "Super Admin" : "Admin";
+    const forwardAction = `Forward to ${nextRoleLabel}`;
     const [actionType, setActionType] = useState(() =>
         ticket.status?.toLowerCase() === "open" ? "Acknowledge" : "Close Ticket",
     );
@@ -93,12 +105,11 @@ export default function TicketDetailsModal({ ticket, onClose, onUpdated, priorit
 
     const [resolutionNote, setResolutionNote] = useState("");
     const [forwardSubject, setForwardSubject] = useState(ticket?.subject || "");
-    const [forwardCategory, setForwardCategory] = useState("");
     const [forwardDescription, setForwardDescription] = useState("");
-    const [superAdminUsers, setSuperAdminUsers] = useState<Array<{ id: string; name: string }>>([]);
+    const [recipientUsers, setRecipientUsers] = useState<Array<{ id: string; name: string }>>([]);
     const [selectedRecipientId, setSelectedRecipientId] = useState("");
-    const [isLoadingSuperAdmins, setIsLoadingSuperAdmins] = useState(false);
-    const [superAdminLoadError, setSuperAdminLoadError] = useState<string | null>(null);
+    const [isLoadingRecipients, setIsLoadingRecipients] = useState(false);
+    const [recipientLoadError, setRecipientLoadError] = useState<string | null>(null);
 
     const [file, setFile] = useState<{ name: string; size: string } | null>({
         name: "refund-request.pdf",
@@ -120,24 +131,24 @@ export default function TicketDetailsModal({ ticket, onClose, onUpdated, priorit
     const selectedActionDisabled =
         (actionType === "Acknowledge" && acknowledgeDisabled) ||
         (actionType === "Close Ticket" && resolveDisabled) ||
-        (actionType === "Forward to Super Admin" && forwardDisabled);
+        (actionType === forwardAction && forwardDisabled);
 
     useEffect(() => {
         setIsPortalReady(true);
     }, []);
 
     useEffect(() => {
-        if (actionType !== "Forward to Super Admin") return;
+        if (actionType !== forwardAction) return;
 
         const controller = new AbortController();
-        const loadSuperAdmins = async () => {
-            setIsLoadingSuperAdmins(true);
-            setSuperAdminLoadError(null);
-            setSuperAdminUsers([]);
+        const loadRecipients = async () => {
+            setIsLoadingRecipients(true);
+            setRecipientLoadError(null);
+            setRecipientUsers([]);
             setSelectedRecipientId("");
 
             try {
-                const token = localStorage.getItem("AdminAuthToken");
+                const token = localStorage.getItem(tokenStorageKey);
                 if (!token) {
                     throw new Error("Your session has expired. Please sign in again.");
                 }
@@ -148,7 +159,7 @@ export default function TicketDetailsModal({ ticket, onClose, onUpdated, priorit
                 }
 
                 const response = await fetch(
-                    `${AppApiEndpoints.API_END_POINT.replace(/\/$/, "")}${AppApiEndpoints.TENANT.GET_USERS_BY_ROLE(tenantId, "SUPERADMIN")}`,
+                    `${AppApiEndpoints.API_END_POINT.replace(/\/$/, "")}${AppApiEndpoints.TENANT.GET_USERS_BY_ROLE(tenantId, nextRole)}`,
                     {
                         headers: { Authorization: `Bearer ${token}` },
                         signal: controller.signal,
@@ -160,14 +171,14 @@ export default function TicketDetailsModal({ ticket, onClose, onUpdated, priorit
                     const message = result.message;
                     throw new Error(
                         (Array.isArray(message) ? message.join(" ") : message) ||
-                        `Unable to load Super Admin users (HTTP ${response.status}).`,
+                        `Unable to load ${nextRoleLabel} users (HTTP ${response.status}).`,
                     );
                 }
 
                 const users = Array.isArray(result.data)
                     ? result.data
                     : result.data?.users ?? result.users ?? [];
-                setSuperAdminUsers(
+                setRecipientUsers(
                     users
                         .map((user) => {
                             const id = user.userId ?? user._id ?? user.id ?? "";
@@ -183,19 +194,19 @@ export default function TicketDetailsModal({ ticket, onClose, onUpdated, priorit
                 );
             } catch (error) {
                 if (error instanceof Error && error.name === "AbortError") return;
-                setSuperAdminLoadError(
-                    error instanceof Error ? error.message : "Unable to load Super Admin users.",
+                setRecipientLoadError(
+                    error instanceof Error ? error.message : `Unable to load ${nextRoleLabel} users.`,
                 );
             } finally {
                 if (!controller.signal.aborted) {
-                    setIsLoadingSuperAdmins(false);
+                    setIsLoadingRecipients(false);
                 }
             }
         };
 
-        void loadSuperAdmins();
+        void loadRecipients();
         return () => controller.abort();
-    }, [actionType]);
+    }, [actionType, forwardAction, nextRole, nextRoleLabel, tokenStorageKey]);
 
     if (!ticket || !isPortalReady) return null;
 
@@ -213,7 +224,7 @@ export default function TicketDetailsModal({ ticket, onClose, onUpdated, priorit
         if (isSubmitting) return "Updating...";
         if (actionType === "Acknowledge") return "Acknowledgment";
         if (actionType === "Close Ticket") return "Close Ticket";
-        if (actionType === "Forward to Super Admin") return "Forward to Super Admin";
+        if (actionType === forwardAction) return forwardAction;
         return "Submit";
     };
 
@@ -223,9 +234,9 @@ export default function TicketDetailsModal({ ticket, onClose, onUpdated, priorit
             return;
         }
 
-        const isForwarding = actionType === "Forward to Super Admin";
+        const isForwarding = actionType === forwardAction;
         if (isForwarding && !selectedRecipientId) {
-            toast.error("Please select a Super Admin to forward this ticket to.");
+            toast.error(`Please select an ${nextRoleLabel} to forward this ticket to.`);
             return;
         }
 
@@ -240,7 +251,7 @@ export default function TicketDetailsModal({ ticket, onClose, onUpdated, priorit
             return;
         }
 
-        const token = localStorage.getItem("AdminAuthToken");
+        const token = localStorage.getItem(tokenStorageKey);
         if (!token) {
             toast.error("Your session has expired. Please sign in again.");
             return;
@@ -253,7 +264,7 @@ export default function TicketDetailsModal({ ticket, onClose, onUpdated, priorit
                 ? AppApiEndpoints.TICKET.ACKNOWLEDGE(ticketId)
                 : AppApiEndpoints.TICKET.RESOLVE(ticketId);
         const payload = isForwarding
-            ? { recipientRole: "SUPERADMIN", recipientIds: [selectedRecipientId] }
+            ? { recipientRole: nextRole, recipientIds: [selectedRecipientId] }
             : { message };
 
         setIsSubmitting(true);
@@ -484,12 +495,12 @@ export default function TicketDetailsModal({ ticket, onClose, onUpdated, priorit
                                         ? "Close Ticket (already completed)"
                                         : "Close Ticket"}
                                 </option>
-                                <option value="Forward to Super Admin" disabled={forwardDisabled}>
+                                <option value={forwardAction} disabled={forwardDisabled}>
                                     {forwardDisabled
                                         ? normalizedStatus === "forwarded"
-                                            ? "Forward to Super Admin (already forwarded)"
-                                            : "Forward to Super Admin (unavailable for closed tickets)"
-                                        : "Forward to Super Admin"}
+                                            ? `${forwardAction} (already forwarded)`
+                                            : `${forwardAction} (unavailable for closed tickets)`
+                                        : forwardAction}
                                 </option>
                             </select>
                             <ChevronDown size={16} className="absolute right-3 top-1/2 -translate-y-1/2 text-gray-500 dark:text-gray-400 pointer-events-none" />
@@ -549,35 +560,35 @@ export default function TicketDetailsModal({ ticket, onClose, onUpdated, priorit
                         </div>
                     )}
 
-                    {/* FORWARD TO SUPER ADMIN UI */}
-                    {actionType === "Forward to Super Admin" && (
+                    {/* FORWARD TO NEXT ROLE UI */}
+                    {actionType === forwardAction && (
                         <div className="animate-in fade-in slide-in-from-top-2 duration-200 space-y-4">
                             <div>
                                 <label className="block text-[13px] font-medium text-[#344054] dark:text-gray-300 mb-1.5">
-                                    Forward to Super Admin
+                                    {forwardAction}
                                 </label>
                                 <select
                                     value={selectedRecipientId}
                                     onChange={(e) => setSelectedRecipientId(e.target.value)}
-                                    disabled={isLoadingSuperAdmins || superAdminUsers.length === 0}
+                                    disabled={isLoadingRecipients || recipientUsers.length === 0}
                                     className="w-full appearance-none px-3 py-2.5 border border-[#D0D5DD] rounded-lg text-[13px] text-[#101828] focus:outline-none focus:border-[#576CBC] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-[#343434] dark:border-[#555] dark:text-white"
                                 >
                                     <option value="">
-                                        {isLoadingSuperAdmins
-                                            ? "Loading Super Admin users..."
-                                            : superAdminUsers.length
-                                                ? "Select a Super Admin"
-                                                : "No Super Admin users found"}
+                                        {isLoadingRecipients
+                                            ? `Loading ${nextRoleLabel} users...`
+                                            : recipientUsers.length
+                                                ? `Select an ${nextRoleLabel}`
+                                                : `No ${nextRoleLabel} users found`}
                                     </option>
-                                    {superAdminUsers.map((user) => (
+                                    {recipientUsers.map((user) => (
                                         <option key={user.id} value={user.id}>
                                             {user.name}
                                         </option>
                                     ))}
                                 </select>
-                                {superAdminLoadError && (
+                                {recipientLoadError && (
                                     <p role="alert" className="mt-1.5 text-xs text-red-600 dark:text-red-400">
-                                        {superAdminLoadError}
+                                        {recipientLoadError}
                                     </p>
                                 )}
                             </div>
@@ -614,7 +625,7 @@ export default function TicketDetailsModal({ ticket, onClose, onUpdated, priorit
                                     <span className="w-1.5 h-1.5 bg-white rounded-full"></span>
                                 </div>
                                 <p className="text-[12px] text-[#344054] dark:text-gray-200">
-                                    The ticket will be sent to the Super Admin, and the status will be changed to "Forwarded".
+                                    The ticket will be sent to the {nextRoleLabel}, and the status will be changed to &quot;Forwarded&quot;.
                                 </p>
                             </div>
                         </div>

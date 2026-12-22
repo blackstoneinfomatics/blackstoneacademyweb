@@ -42,7 +42,57 @@ interface LeaveSummaryListResponse {
   leavesummary: LeaveRequest[];
 }
 type LeaveStatus = "APPROVED" | "WAITINGLIST" | "REJECTED";
+type LeaveImpactItem = Record<string, unknown>;
+interface LeaveSummaryImpactResponse {
+  _id: string;
+  employeeId?: string;
+  fromDate?: string;
+  toDate?: string;
+  leaveStatus?: string;
+  leaveType?: string;
+  reason?: string;
+  status?: string;
+  impact: {
+    leaveDaysCount: number;
+    meetings: {
+      count: number;
+      items: LeaveImpactItem[];
+    };
+    classSchedules: {
+      count: number;
+      items: LeaveImpactItem[];
+    };
+  };
+  [key: string]: unknown;
+}
 
+function formatLeaveImpactItem(
+  item: LeaveImpactItem,
+  fallback: string,
+): string {
+  for (const field of [
+    "title",
+    "name",
+    "subject",
+    "meetingTitle",
+    "scheduleTitle",
+    "className",
+    "courseName",
+    "description",
+  ]) {
+    const value = item[field];
+    if (typeof value === "string" && value.trim()) return value;
+  }
+
+  const values = Object.entries(item)
+    .filter(
+      ([key, value]) =>
+        !["_id", "id", "__v"].includes(key) &&
+        (typeof value === "string" || typeof value === "number"),
+    )
+    .map(([key, value]) => `${key}: ${String(value)}`);
+  return values.length ? values.join(" · ") : fallback;
+}
 
 export default function ApplicantsPage() {
   const router = useRouter();
@@ -65,6 +115,12 @@ export default function ApplicantsPage() {
     deductionDays: string;
     summaryId?: string;
   } | null>(null);
+  const [leaveImpact, setLeaveImpact] =
+    useState<LeaveSummaryImpactResponse["impact"] | null>(null);
+  const [isLoadingImpact, setIsLoadingImpact] = useState(false);
+  const [impactError, setImpactError] = useState("");
+  const hasSelectedLeave = Boolean(selectedLeave);
+  const selectedSummaryId = selectedLeave?.summaryId || selectedLeave?.id;
   const [activeTab, setActiveTab] = useState("All");
   const [currentPage, setCurrentPage] = useState(1);
   const [actionDropdown, setActionDropdown] = useState<string | null>(null);
@@ -121,6 +177,80 @@ export default function ApplicantsPage() {
       fetchLeaveRequests(token);
     }
   }, []);
+
+  useEffect(() => {
+    if (!hasSelectedLeave) {
+      setLeaveImpact(null);
+      setImpactError("");
+      setIsLoadingImpact(false);
+      return;
+    }
+
+    let isCurrent = true;
+    const controller = new AbortController();
+    const loadLeaveImpact = async () => {
+      const token = localStorage.getItem("AdminAuthToken");
+      setLeaveImpact(null);
+      setImpactError("");
+      setIsLoadingImpact(false);
+
+      if (!selectedSummaryId) {
+        setImpactError("Leave summary ID is missing.");
+        return;
+      }
+
+      if (!token) {
+        setImpactError("Your session has expired. Please sign in again.");
+        return;
+      }
+
+      setIsLoadingImpact(true);
+      try {
+        const baseUrl = AppApiEndpoints.API_END_POINT.replace(/\/$/, "");
+        const response = await axios.get<LeaveSummaryImpactResponse>(
+          `${baseUrl}${AppApiEndpoints.LEAVE.LEAVE_SUMMARY_BY_ID(selectedSummaryId)}`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+            signal: controller.signal,
+          },
+        );
+        if (isCurrent) setLeaveImpact(response.data.impact);
+      } catch (error: unknown) {
+        if (!isCurrent || axios.isCancel(error)) return;
+        if (axios.isAxiosError(error)) {
+          const apiMessage =
+            error.response?.data?.message ||
+            (typeof error.response?.data?.error === "string"
+              ? error.response.data.error
+              : undefined);
+          const status = error.response?.status;
+          setImpactError(
+            status === 401
+              ? "Your session has expired. Please sign in again."
+              : status === 404
+                ? apiMessage || "Leave summary not found."
+                : status === 409
+                  ? apiMessage || "Unable to load leave impact details due to a conflict."
+                  : apiMessage || "Unable to load leave impact details.",
+          );
+        } else {
+          setImpactError(
+            error instanceof Error
+              ? error.message
+              : "Unable to load leave impact details.",
+          );
+        }
+      } finally {
+        if (isCurrent) setIsLoadingImpact(false);
+      }
+    };
+
+    void loadLeaveImpact();
+    return () => {
+      isCurrent = false;
+      controller.abort();
+    };
+  }, [hasSelectedLeave, selectedSummaryId]);
 
   const fetchLeaveRequests = async (token: string) => {
     try {
@@ -475,6 +605,70 @@ export default function ApplicantsPage() {
                     >
                       ✕
                     </button>
+
+                    <section className="mb-6 rounded-xl border border-[#e4e7ec] p-4 text-sm dark:border-[#555]">
+                      <h3 className="mb-3 font-semibold text-[#1e2a50] dark:text-[#fcfcfc]">
+                        Leave Impact
+                      </h3>
+                      {isLoadingImpact ? (
+                        <p role="status" className="text-xs text-gray-500 dark:text-gray-300">
+                          Loading leave impact...
+                        </p>
+                      ) : impactError ? (
+                        <p role="alert" className="text-xs text-red-600 dark:text-red-400">
+                          {impactError}
+                        </p>
+                      ) : leaveImpact ? (
+                        <>
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                            <p>
+                              Leave days: <strong>{leaveImpact.leaveDaysCount}</strong>
+                            </p>
+                            <p>
+                              Affected meetings: <strong>{leaveImpact.meetings.count}</strong>
+                            </p>
+                            <p>
+                              Affected class schedules:{" "}
+                              <strong>{leaveImpact.classSchedules.count}</strong>
+                            </p>
+                          </div>
+                          <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                            <div>
+                              <h4 className="mb-1 font-medium">Meetings</h4>
+                              {leaveImpact.meetings.items.length ? (
+                                <ul className="list-inside list-disc space-y-1 text-xs text-gray-600 dark:text-gray-300">
+                                  {leaveImpact.meetings.items.map((item, index) => (
+                                    <li key={`meeting-${index}`}>
+                                      {formatLeaveImpactItem(item, `Meeting ${index + 1}`)}
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : (
+                                <p className="text-xs text-gray-500">None</p>
+                              )}
+                            </div>
+                            <div>
+                              <h4 className="mb-1 font-medium">Class schedules</h4>
+                              {leaveImpact.classSchedules.items.length ? (
+                                <ul className="list-inside list-disc space-y-1 text-xs text-gray-600 dark:text-gray-300">
+                                  {leaveImpact.classSchedules.items.map((item, index) => (
+                                    <li key={`class-schedule-${index}`}>
+                                      {formatLeaveImpactItem(item, `Class schedule ${index + 1}`)}
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : (
+                                <p className="text-xs text-gray-500">None</p>
+                              )}
+                            </div>
+                          </div>
+                        </>
+                      ) : (
+                        <p className="text-xs text-gray-500 dark:text-gray-300">
+                          Leave impact details are unavailable.
+                        </p>
+                      )}
+                    </section>
 
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
                       {/* Left Section */}

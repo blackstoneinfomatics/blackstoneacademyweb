@@ -11,6 +11,8 @@ export const AppApiEndpoints = {
 
   TENANTACCESS: {
     GET_ACCESS: (tenantId: string) => `/tenant-portal/${tenantId}/access`,
+    GET_USERS_BY_ROLE: (tenantId: string, role: string) =>
+      `/tenant/${encodeURIComponent(tenantId)}/users?role=${encodeURIComponent(role)}`,
   },
 
   USER: {
@@ -90,7 +92,19 @@ export const AppApiEndpoints = {
     GET: "/leaverequest",
     LEAVE_CARD: "/leaverequest/card",
     LEAVE_SUMMARY_LIST: "/leavesummary/list",
+    LEAVE_SUMMARY_BY_ID: (id: string) =>
+      `/leaveSummary/${encodeURIComponent(id)}`,
+    CANCEL_REQUEST: (id: string) =>
+      `/leaverequest/${encodeURIComponent(id)}/cancel`,
     UPDATE: "/leavesummary",
+  },
+
+  SUPERVISOR_ATTENDANCE: {
+    RECORD: "/tenant/supervisor-attendance",
+    GET_MY_HISTORY: "/tenant/supervisor-attendance/role",
+    GET_MONTHLY_SUMMARY: "/tenant/supervisor-attendance/role/monthly-summary",
+    GET_BY_ID: (id: string) =>
+      `/tenant/supervisor-attendance/${encodeURIComponent(id)}`,
   },
 
   DASHBOARD: {
@@ -159,6 +173,7 @@ export const AppApiEndpoints = {
 
   AVAILABLE_TIME_SLOT: {
     GET: "/teacher/availabletime",
+    BOOK: "/teacher/availabletime/book",
   },
 
   PAYMENT: {
@@ -173,6 +188,9 @@ export const AppApiEndpoints = {
     GET_LIST: "/applicants",
     GET_APPLICANT_COUNT_BY_COUNTRY: "/applicants/countriescount",
     GET_APPLICATION_SUPERVISOR: "/application",
+    CREATE_INTERVIEW_SCHEDULE: "/interview-schedule",
+    RESCHEDULE_INTERVIEW: (recruitmentId: string) =>
+      `/interview-schedule/${encodeURIComponent(recruitmentId)}`,
   },
 
   MEETING_MINUTES: {
@@ -249,8 +267,6 @@ export const AppApiEndpoints = {
     CREATE: "/addadminMeeting",
     UPDATE: "/allAdminMeeting",
     GET_LIST: "/allAdminMeeting",
-    GET: "/allAdminMeeting/meetingId",
-    UPDATE_ADMIN: "/allAdminMeeting/update",
   },
 
   PACKAGAE: {
@@ -286,7 +302,20 @@ export const AppApiEndpoints = {
     GET_TENANTS_BY_PLAN: (planId: string) =>
       `/api/tenant-subscriptions/tenantsbyplan/${planId}`,
     ROOM: "/chat-room",
+    USER_ROOM: "/user/chat-room",
+    USER_ROOM_BY_ID: (roomId: string) => `/user/chat-room/${encodeURIComponent(roomId)}`,
+    USER_ROOM_LIST: (userId: string, filter: string) =>
+      `/user/chat-room/${encodeURIComponent(userId)}?filter=${encodeURIComponent(filter)}`,
     ROOM_BY_ID: (roomId: string) => `/chat-room/${roomId}`,
+    USER_MESSAGE: (source: string) => `/user/chat/${source}/message`,
+    USER_SEEN: (source: string) => `/user/chat/${source}/seen`,
+    USER_CLEAR: (source: string) => `/user/chat/${source}/clear`,
+    USER_MESSAGE_SEEN_USERS: (source: string, messageId: string, userId: string) =>
+      `/user/chat/${source}/message/${encodeURIComponent(messageId)}/seen/${encodeURIComponent(userId)}`,
+    USER_DELETE_MESSAGE_FOR_EVERYONE: (source: string, messageId: string, userId: string) =>
+      `/user/chat/${source}/message/${encodeURIComponent(messageId)}/everyone/${encodeURIComponent(userId)}`,
+    USER_ROOM_MESSAGES: (source: string, roomId: string, userId: string, limit: number) =>
+      `/user/chat/${source}/${encodeURIComponent(roomId)}/messages?userId=${encodeURIComponent(userId)}&page=1&limit=${limit}`,
     GET_GROUP_DETAILS_SUPERADMIN :(roomId: string) =>
       `/chat/groups/${roomId}`,
     GET_GROUP_DETAILS: (source: string, roomId: string) =>

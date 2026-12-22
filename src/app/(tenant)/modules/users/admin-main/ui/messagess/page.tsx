@@ -538,90 +538,6 @@ const fetchMembersForCategory = async (category: CategoryDef): Promise<Directory
   return normalizeUsersResponse(await response.json(), rawRole);
 };
 
-// const MessageInfoModal = ({ message, onClose }: { message: IMessage; onClose: () => void }) => {
-//   const [seenUsers, setSeenUsers] = useState<IMessageSeenUser[]>([]);
-//   const [seenLoading, setSeenLoading] = useState(true);
-//   const [seenError, setSeenError] = useState<string | null>(null);
-
-//   useEffect(() => {
-//     const token = resolveAuthToken();
-//     const userId = resolveAdminUserId();
-//     if (!token || !userId) { setSeenError("Admin authentication data is missing."); setSeenLoading(false); return; }
-//     const controller = new AbortController();
-//     setSeenLoading(true);
-//     setSeenError(null);
-//     (async () => {
-//       try {
-//         const response = await fetch(API_MESSAGE_SEEN_USERS(message._id, userId), {
-//           headers: { Authorization: `Bearer ${token}` }, signal: controller.signal, cache: "no-store",
-//         });
-//         const result: IMessageSeenResponse = await response.json();
-//         if (!response.ok || result.success === false) throw new Error(result.message || `Fetch seen users failed`);
-//         setSeenUsers(result.data?.seenUsers ?? []);
-//       } catch (error) {
-//         if (!controller.signal.aborted) setSeenError(error instanceof Error ? error.message : "Could not load seen info.");
-//       } finally { if (!controller.signal.aborted) setSeenLoading(false); }
-//     })();
-//     return () => controller.abort();
-//   }, [message._id]);
-
-//   return (
-//     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/45 p-4 backdrop-blur-[2px]" onClick={onClose}>
-//       <div role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}
-//         className="w-full max-w-[420px] overflow-hidden rounded-xl border border-[#E7EAF0] bg-white shadow-2xl dark:border-[#42464D] dark:bg-[#262A30]">
-//         <div className="flex items-center justify-between border-b border-[#ECEEF2] px-5 py-4 dark:border-[#3B4048]">
-//           <h3 className="mt-0.5 text-[15px] font-semibold text-[#172033] dark:text-white">Message info</h3>
-//           <button type="button" onClick={onClose} aria-label="Close message info"
-//             className="flex h-8 w-8 items-center justify-center rounded-md text-[#7C8492] transition hover:bg-[#F1F3F6] hover:text-[#172033] dark:hover:bg-[#383D45] dark:hover:text-white">
-//             <FiX size={16} />
-//           </button>
-//         </div>
-//         <div className="max-h-[min(70vh,560px)] space-y-5 overflow-y-auto p-5">
-//           <section>
-//             <div className="ml-auto max-w-[88%] rounded-xl rounded-br-sm bg-[#576CBC] px-3.5 py-3 text-white shadow-sm">
-//               <p className="whitespace-pre-wrap break-words text-[13px] leading-5">{message.messages || "Attachment"}</p>
-//               <p className="mt-2 text-right text-[10px] text-white/75">{message.time}</p>
-//             </div>
-//           </section>
-//           <div className="flex items-center justify-between border-t border-[#ECEEF2] pt-4 text-[12px] dark:border-[#3B4048]">
-//             <span className="text-[#7C8492]">Sent</span>
-//             <span className="font-medium text-[#172033] dark:text-[#E7EAF0]">{message.time || "—"}</span>
-//           </div>
-//           <section>
-//             <div className="mb-3 flex items-center justify-between border-b border-[#ECEEF2] pb-2 dark:border-[#3B4048]">
-//               <div className="flex items-center gap-2">
-//                 <FiCheck className="text-[#2F8F76]" size={14} />
-//                 <h4 className="text-[12px] font-semibold text-[#172033] dark:text-white">Seen by</h4>
-//               </div>
-//               {!seenLoading && !seenError && (
-//                 <span className="rounded-full bg-[#E5F3EF] px-2 py-0.5 text-[10px] font-semibold text-[#287A66] dark:bg-[#243D37] dark:text-[#83C8B4]">{seenUsers.length}</span>
-//               )}
-//             </div>
-//             {seenLoading ? (
-//               <div className="flex items-center gap-2 py-2 text-[11px] text-[#7C8492]"><FiClock size={13} /> Loading seen details…</div>
-//             ) : seenError ? (
-//               <p role="alert" className="py-2 text-[11px] text-red-500">{seenError}</p>
-//             ) : seenUsers.length === 0 ? (
-//               <p className="py-2 text-[11px] text-[#9299A5]">Not seen yet</p>
-//             ) : (
-//               <div className="divide-y divide-[#ECEEF2] dark:divide-[#3B4048]">
-//                 {seenUsers.map((user) => (
-//                   <div key={user.userId} className="flex items-center gap-3 py-2.5">
-//                     <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#E9EEF8] text-[11px] font-semibold text-[#4863A8] dark:bg-[#343D50] dark:text-[#B5C5F1]">
-//                       {user.name.trim().charAt(0).toUpperCase() || "?"}
-//                     </div>
-//                     <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-[#263044] dark:text-[#E7EAF0]">{user.name}</span>
-//                   </div>
-//                 ))}
-//               </div>
-//             )}
-//           </section>
-//         </div>
-//       </div>
-//     </div>
-//   );
-// };
-
 const Message = () => {
   const currentUser = {
     userId: resolveAdminUserId() || "ADMIN_PORTAL_ID",
@@ -1032,170 +948,9 @@ const fixedRoleFilter = filter === "SUPERADMIN" || filter === "ADMIN";
     };
   }, [categoryRooms, readStateVersion]);
 
-  // useEffect(() => {
-  //   if (!selectedUser) return;
-  //   if (!selectedUser.isGroup && !selectedUser.role.includes("Group")) return;
-  //   const roomId = selectedUser.roomId || selectedUser._id;
-  //   const token = resolveAuthToken();
-  //   const currentSelectedId = selectedUser._id;
-  //   const controller = new AbortController();
-
-  //   (async () => {
-  //     try {
-  //       const res = await fetch(API_GET_GROUP_DETAILS(roomId), {
-  //         cache: "no-store",
-  //         headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
-  //         signal: controller.signal,
-  //       });
-  //       if (!res.ok) return;
-  //       const json = await res.json();
-  //       const groupData = json?.data ?? json;
-  //       const rawMembers: any[] = Array.isArray(groupData?.members) ? groupData.members : [];
-  //       if (controller.signal.aborted || rawMembers.length === 0) return;
-  //       const removedIds = getRemovedTenants(roomId);
-  //       const freshMembers = rawMembers.map((m: any) => ({
-  //         name: m.tenantName || m.name || m.tenantId || "Unknown",
-  //         plan: groupData?.planName ?? selectedUser.planName ?? "",
-  //         tenantId: m.tenantId || m._id || "",
-  //         isSelected: removedIds.includes(m.tenantId || m._id)
-  //           ? false
-  //           : (m.isSelected !== undefined ? m.isSelected : true),
-  //       }));
-  //       mergeIntoRoomMembersCache(roomId, freshMembers.map((m) => ({ tenantId: m.tenantId, tenantName: m.name })));
-  //       setSelectedUser((prev) => (prev && prev._id === currentSelectedId ? { ...prev, members: freshMembers } : prev));
-  //     } catch { /* silent */ }
-  //   })();
-
-  //   return () => controller.abort();
-  // }, [selectedUser?._id, selectedUser?.isGroup]);
-
-  /* ⭐ Fetch messages only when the room _id changes. Uses selectedUserRef
-     so setSelectedUser({...prev}) inside the effect doesn't re-trigger it. */
-  // useEffect(() => {
-  //   const user = selectedUserRef.current;
-  //   if (!user) return;
-  //   setMessagesLoading(true);
-
-  //   setAllMessages((prev) =>
-  //     prev.map((g) => (g._id === user._id ? { ...g, messages: [] } : g)),
-  //   );
-
-  //   markRoomAsRead(user._id);
-  //   setReadStateVersion((v) => v + 1);
-  //   setAllRooms((prev) =>
-  //     prev.map((r) => (r._id === user._id ? { ...r, isUnread: false, unreadCount: 0 } : r)),
-  //   );
-
-  //   const token = resolveAuthToken();
-  //   const userId = resolveAdminUserId();
-  //   if (!token || !userId) { setMessagesLoading(false); return; }
-
-  //   const controller = new AbortController();
-  //   const roomId = user.roomId || user._id;
-
-  //   (async () => {
-  //     try {
-  //       const url = API_ROOM_MESSAGES(chatSource, roomId, userId);
-
-  //       if (process.env.NODE_ENV !== "production") {
-  //         console.log("🚨 MESSAGES-FETCH", { url });
-  //       }
-
-  //       const response = await fetch(url, {
-  //         headers: { Authorization: `Bearer ${token}` },
-  //         signal: controller.signal,
-  //         cache: "no-store",
-  //       });
-
-  //       const result: IRoomMessagesResponse = await response.json();
-
-  //       if (!response.ok || result.statusCode === 404) {
-  //         throw new Error(result.message || `Fetch messages failed`);
-  //       }
-
-  //       const flat = flattenMessageGroups(result.data?.messagesByDate);
-  //       const fallback = Array.isArray(result.data?.messages) ? result.data.messages : [];
-  //       const rawMessages = flat.length > 0 ? flat : fallback;
-
-  //       const messages = rawMessages.map((message, index) =>
-  //         apiMessageToLocal(message, index, roomId, user.userName),
-  //       );
-
-  //       const lastMessageId = messages[messages.length - 1]?._id;
-  //       if (lastMessageId) {
-  //         void fetch(API_MARK_CHAT_SEEN, {
-  //           method: "POST",
-  //           headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-  //           body: JSON.stringify({ roomId, userId, messageId: lastMessageId }),
-  //           signal: controller.signal,
-  //         }).catch(() => { /* silent */ });
-  //       }
-
-  //       setAllMessages((prev) => {
-  //         const others = prev.filter((g) => g._id !== user._id);
-  //         return [...others, { _id: user._id, messages }];
-  //       });
-
-  //       if (messages.length > 0) {
-  //         const lastMsg = messages[messages.length - 1];
-  //         const preview = {
-  //           text: lastMsg.messages,
-  //           time: lastMsg.time,
-  //           senderName: lastMsg.senderName,
-  //         };
-  //         setCachedLastMessage(user._id, preview);
-  //         setAllRooms((prev) =>
-  //           prev.map((r) => (r._id === user._id ? { ...r, lastMessage: preview } : r)),
-  //         );
-  //         setSelectedUser((prev) =>
-  //           prev && prev._id === user._id ? { ...prev, lastMessage: preview } : prev,
-  //         );
-  //       }
-  //     } catch (error) {
-  //       if (!controller.signal.aborted) {
-  //         console.error("Failed to fetch room messages:", error);
-  //       }
-  //     } finally {
-  //       if (!controller.signal.aborted) setMessagesLoading(false);
-  //     }
-  //   })();
-
-  //   return () => controller.abort();
-  // }, [selectedUser?._id, chatSource]);
-
-  // useEffect(() => {
-  //   if (messagesContainerRef.current) {
-  //     messagesContainerRef.current.scrollTop = messagesContainerRef.current.scrollHeight;
-  //   }
-  // }, [allMessages, selectedUser?._id]);
-
-  // const selectedMessages = useMemo(() => {
-  //   if (!selectedUser) return [];
-  //   return allMessages.find((g) => g._id === selectedUser._id)?.messages || [];
-  // }, [selectedUser, allMessages]);
-
-  // const canSend = useMemo(() => {
-  //   if (!selectedUser) return false;
-  //   const access = selectedUser.sendAccess ?? (selectedUser.groupSettings === "admins" ? "ADMIN_ONLY" : "EVERYONE");
-  //   if (access === "EVERYONE") return true;
-  //   const role = String(currentUser.role || "").toUpperCase();
-  //   return role.includes("ADMIN") || role.includes("SUPERADMIN");
-  // }, [selectedUser, currentUser.role]);
 
   const handleMessageSent = useCallback((message: IMessage) => {
     if (!selectedUser) return;
-
-    // setAllMessages((prev) => {
-    //   const existing = prev.find((g) => g._id === selectedUser._id);
-    //   if (existing) {
-    //     return prev.map((g) =>
-    //       g._id === selectedUser._id
-    //         ? { ...g, messages: [...g.messages, message] }
-    //         : g,
-    //     );
-    //   }
-    //   return [...prev, { _id: selectedUser._id, messages: [message] }];
-    // });
 
     const preview = {
       text: message.messages,
@@ -1204,10 +959,6 @@ const fixedRoleFilter = filter === "SUPERADMIN" || filter === "ADMIN";
     };
 
     setCachedLastMessage(selectedUser._id, preview);
-
-    // setSelectedUser((prev) =>
-    //   prev ? { ...prev, lastMessage: preview } : prev,
-    // );
 
     setAllRooms((prev) => {
       const target = prev.find((r) => r._id === selectedUser._id);
@@ -1381,22 +1132,6 @@ const fixedRoleFilter = filter === "SUPERADMIN" || filter === "ADMIN";
       default: return "bg-gray-300";
     }
   };
-  // const formatDate = (value: string) => {
-  //   const date = new Date(value);
-  //   if (Number.isNaN(date.getTime())) return "";
-  //   const today = new Date();
-  //   const yesterday = new Date();
-  //   yesterday.setDate(today.getDate() - 1);
-  //   if (date.toDateString() === today.toDateString()) return "Today";
-  //   if (date.toDateString() === yesterday.toDateString()) return "Yesterday";
-  //   return date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
-  // };
-  // const groupedMessages = selectedMessages.reduce((acc, message) => {
-  //   const date = message.dateLabel || formatDate(message.createdDate);
-  //   if (!acc[date]) acc[date] = [];
-  //   acc[date].push(message);
-  //   return acc;
-  // }, {} as Record<string, IMessage[]>);
 
   const handleOpenGroupDetails = () => {
     setShowGroupMenu(false);
@@ -1523,9 +1258,6 @@ const fixedRoleFilter = filter === "SUPERADMIN" || filter === "ADMIN";
       <AdminHeader currentSection="Messages" />
 
       <div className="h-[calc(100vh-80px)] flex flex-col rounded-2xl bg-[#F5F7FC] dark:bg-[#1F1F1F] p-3 md:p-4 overflow-hidden">
-        <div className="flex items-center justify-between mb-3 flex-shrink-0">
-          <h1 className="text-[16px] font-semibold text-[#010E30] dark:text-white">Messages</h1>
-        </div>
 
         <div className="flex-1 min-h-0 flex flex-col md:flex-row gap-3 w-full overflow-hidden">
           <ConversationList

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { FiArrowLeft, FiPlus, FiSearch, FiX } from "react-icons/fi";
 import { motion } from "framer-motion";
 import type { CategoryDef, DirectoryMember } from "../chat-types";
@@ -9,6 +9,7 @@ interface NewChatModalProps {
   category: string;
   categories: CategoryDef[];
   currentUserId: string;
+  includeAdminCategory?: boolean;
   onClose: () => void;
   onCreateChat: (member: DirectoryMember) => Promise<void>;
   getPlanColor: (plan?: string) => { bg: string; text: string; dot: string };
@@ -19,6 +20,7 @@ const NewChatModal = ({
   category: initialCategory,
   categories,
   currentUserId,
+  includeAdminCategory = false,
   onClose,
   onCreateChat,
   getPlanColor,
@@ -26,8 +28,13 @@ const NewChatModal = ({
 }: NewChatModalProps) => {
   const startOnCategoryPicker = !initialCategory || initialCategory === "ALL";
   const pickableCategories = useMemo(
-    () => categories.filter((c) => c.key !== "ALL" && c.key !== "SUPERADMIN" && c.key !== "ADMIN" && c.key !== "GROUP"),
-    [categories]
+    () => categories.filter((c) =>
+      c.key !== "ALL" &&
+      c.key !== "SUPERADMIN" &&
+      (includeAdminCategory || c.key !== "ADMIN") &&
+      c.key !== "GROUP"
+    ),
+    [categories, includeAdminCategory]
   );
 
   const [step, setStep] = useState<"CATEGORY" | "MEMBERS">(
@@ -45,8 +52,10 @@ const NewChatModal = ({
   const [members, setMembers] = useState<DirectoryMember[]>([]);
   const [membersLoading, setMembersLoading] = useState(false);
   const [membersError, setMembersError] = useState<string | null>(null);
+  const attemptedCategories = useRef(new Set<string>());
 
   const loadMembersForCategory = useCallback(async (cat: CategoryDef) => {
+    attemptedCategories.current.add(cat.key);
     setMembersLoading(true);
     setMembersError(null);
     setMembers([]);
@@ -64,9 +73,9 @@ const NewChatModal = ({
   useEffect(() => {
     if (step !== "MEMBERS") return;
     if (!selectedCategory) return;
-    if (members.length > 0) return;
+    if (attemptedCategories.current.has(selectedCategory.key)) return;
     void loadMembersForCategory(selectedCategory);
-  }, [step, selectedCategory]);
+  }, [step, selectedCategory, loadMembersForCategory]);
 
   const filteredMembers = useMemo(() => {
     if (!memberSearch.trim()) return members;
@@ -130,6 +139,7 @@ const NewChatModal = ({
                 <button
                   key={cat.key}
                   onClick={() => {
+                    attemptedCategories.current.delete(cat.key);
                     setSelectedCategory(cat);
                     setStep("MEMBERS");
                     void loadMembersForCategory(cat);

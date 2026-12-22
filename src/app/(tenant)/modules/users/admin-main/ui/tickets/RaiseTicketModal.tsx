@@ -15,9 +15,13 @@ interface CreateTicketResponse {
 
 interface RaiseTicketModalProps {
     onClose: () => void;
+    tokenStorageKey?: string;
 }
 
-export default function RaiseTicketModal({ onClose }: RaiseTicketModalProps) {
+export default function RaiseTicketModal({
+    onClose,
+    tokenStorageKey = "AdminAuthToken",
+}: RaiseTicketModalProps) {
     const [formData, setFormData] = useState({
         subject: "",
         priority: "Medium",
@@ -63,7 +67,7 @@ export default function RaiseTicketModal({ onClose }: RaiseTicketModalProps) {
             return;
         }
 
-        const token = localStorage.getItem("AdminAuthToken");
+        const token = localStorage.getItem(tokenStorageKey);
         if (!token) {
             toast.error("Your session has expired. Please sign in again.");
             return;
@@ -72,7 +76,7 @@ export default function RaiseTicketModal({ onClose }: RaiseTicketModalProps) {
         setIsSubmitting(true);
         try {
             const response = await fetch(
-                `${AppApiEndpoints.API_END_POINT.replace(/\/$/, "")}/tickets`,
+                `${AppApiEndpoints.API_END_POINT.replace(/\/$/, "")}${AppApiEndpoints.TICKET.GET_TICKETS}`,
                 {
                     method: "POST",
                     headers: {

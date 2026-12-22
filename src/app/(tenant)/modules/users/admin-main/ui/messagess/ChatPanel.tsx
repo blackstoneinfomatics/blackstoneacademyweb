@@ -1177,7 +1177,7 @@ const userId = resolveAdminUserId();
   }, [messages]);
 
   return (
-    <div className="flex-1 min-w-0 h-full bg-white dark:bg-[#343434] rounded-lg shadow-[0_6.36px_19.09px_0_rgba(153,153,153,0.15)] flex flex-col overflow-hidden">
+    <div className="flex-1 min-w-0 h-full bg-white dark:bg-[#343434] rounded-lg flex flex-col overflow-hidden">
       {selectedUser ? (
         <>
           <div className="flex-shrink-0 h-[58px] px-4 border-b border-[#EEEEEE] dark:border-[#3F3F3F] flex items-center justify-between">
