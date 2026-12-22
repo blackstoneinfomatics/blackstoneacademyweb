@@ -277,12 +277,13 @@ function getFileName(file: unknown, storedName?: string): string {
   }
 
   const metadata = getFileMetadata(file);
-  const name =
-    (typeof metadata?.originalName === "string" && metadata.originalName) ||
-    (typeof metadata?.original_filename === "string" && metadata.original_filename) ||
-    (typeof metadata?.originalname === "string" && metadata.originalname);
+  const name = [
+    metadata?.originalName,
+    metadata?.original_filename,
+    metadata?.originalname,
+  ].find((candidate) => typeof candidate === "string" && candidate.length > 0);
 
-  return name ?? "";
+  return typeof name === "string" ? name : "";
 }
 
 function formatDate(value: unknown): string {

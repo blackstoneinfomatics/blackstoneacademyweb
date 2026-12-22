@@ -57,7 +57,7 @@ const normalizeRole = (role: string) =>
 const getMeetingRole = (role: UserRoleTab) =>
   role === "ACADEMICCOACH" ? "academiccoach" : role.toLowerCase();
 
-const isValidEmail = (email: string | undefined) =>
+const isValidEmail = (email: string | undefined): email is string =>
   typeof email === "string" &&
   /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
 

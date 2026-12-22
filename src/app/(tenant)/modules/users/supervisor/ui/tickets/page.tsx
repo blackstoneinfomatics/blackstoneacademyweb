@@ -3,8 +3,8 @@
 import { useState } from "react";
 import BaseLayout3 from "@/app/(tenant)/modules/users/supervisor/components/BaseLayout3";
 import SupervisorHeader from "@/app/(tenant)/modules/users/supervisor/components/supervisorHeader";
-import ReceivedTicketsContent from "./received-tickets/page";
-import RaiseTicketsContent from "./raise-tickets/page";
+import ReceivedTicketsContent from "./received-tickets/ReceivedTicketsContent";
+import RaiseTicketsContent from "./raise-tickets/RaiseTicketsContent";
 
 type TicketTab = "received" | "raised";
 

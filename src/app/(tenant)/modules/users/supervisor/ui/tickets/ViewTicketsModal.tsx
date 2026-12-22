@@ -7,7 +7,6 @@ import { toast } from "react-toastify";
 import { AppApiEndpoints } from "@/app/_components/contents/api-endpoints";
 
 interface ViewTicket {
-    createdAt: ReactNode;
     ticketId?: string;
     role?: string;
     tenantName?: string;
@@ -18,7 +17,7 @@ interface ViewTicket {
     resolvedOn?: string;
     description?: string;
     message?: string;
-    acknowledgementMessage?: string;
+    acknowledgementMessage?: string | null;
     acknowledgedByName?: string | null;
     acknowledgedByRole?: string | null;
     status?: string;
@@ -203,7 +202,7 @@ export default function ViewTicketModal({
                         <div className="grid grid-cols-2 sm:grid-cols-4 gap-y-4 gap-x-2">
                             <div>
                                 <p className="text-[13px] text-[#010e30] dark:text-gray-400 mb-1">Resolved Date</p>
-                                <p className="text-[10px] font-medium text-[#313b56] dark:text-white">{ticket.createdAt}</p>
+                                <p className="text-[10px] font-medium text-[#313b56] dark:text-white">{ticket.resolvedOn}</p>
                             </div>
                             <div>
                                 <p className="text-[13px] text-[#010e30] dark:text-gray-400 mb-1">Name</p>

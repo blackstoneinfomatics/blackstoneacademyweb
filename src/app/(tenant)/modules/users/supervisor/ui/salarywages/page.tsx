@@ -293,7 +293,7 @@ export default function SupervisorSalaryWagesPage() {
   const [toDate, setToDate] = useState("");
   const [currentPage, setCurrentPage] = useState(1);
   const [loading, setLoading] = useState(true);
-  const [setLoadError] = useState("");
+  const [, setLoadError] = useState("");
   const [isDemoData, setIsDemoData] = useState(false);
   const [actionOpenIndex, setActionOpenIndex] = useState<number | null>(null);
   const [isEditorOpen, setIsEditorOpen] = useState(false);

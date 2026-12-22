@@ -20,7 +20,6 @@ import { BiSolidCalendarEvent } from "react-icons/bi";
 import {
   LuChevronLeft,
   LuChevronRight,
-  LuShieldCheck,
   LuMenu,
   LuX,
 } from "react-icons/lu";
@@ -32,6 +31,7 @@ interface Props {
 }
 
 interface ModulePermission {
+  [key: string]: unknown;
   read?: boolean;
   write?: boolean;
   update?: boolean;
