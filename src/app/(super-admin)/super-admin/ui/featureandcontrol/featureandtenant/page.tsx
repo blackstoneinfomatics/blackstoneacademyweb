@@ -308,10 +308,6 @@ const Usercards = () => {
   const [isLoading, setIsLoading] = useState(false);
   const [createdFeatureName, setCreatedFeatureName] = useState<string>("");
   const [portalOptions, setPortalOptions] = useState<TenantPortalOption[]>([]);
-  /* Every portal (not tenant-filtered) - only used by the Add Feature form's "Select Portal" */
-  const [allPortalOptions, setAllPortalOptions] = useState<
-    TenantPortalOption[]
-  >([]);
   const [tenantModules, setTenantModules] = useState<TenantModule[]>([]);
   const [tenantDetails, setTenantDetails] = useState<TenantDetails | null>(
     null,
@@ -442,31 +438,7 @@ const Usercards = () => {
     setCurrentPage(1);
   }, [searchTerm]);
 
-  /* ====== LOAD ALL PORTALS (for the Add Feature form's Select Portal) ====== */
-  useEffect(() => {
-    const loadAllPortals = async () => {
-      try {
-        const response = await axios.get(
-          `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.PORTAL.GET_ALL}?limit=100`,
-        );
-
-        if (response.data.success) {
-          const items: { _id: string; portalName: string }[] =
-            response.data.data?.items ?? [];
-          setAllPortalOptions(
-            items.map((item) => ({ id: item._id, name: item.portalName })),
-          );
-        }
-      } catch (error) {
-        console.error("Error fetching portal list:", error);
-        toast.error("Failed to load portal list");
-      }
-    };
-
-    loadAllPortals();
-  }, []);
-
-  /* ====== LOAD TENANT PORTAL LIST (for Select Portal dropdown) ====== */
+  /* ====== LOAD TENANT PORTALS (for the portal list and Add Feature form) ====== */
   useEffect(() => {
     if (!tenantId) {
       setPortalOptions([]);
@@ -479,92 +451,79 @@ const Usercards = () => {
           "{tenantId}",
           encodeURIComponent(tenantId),
         );
-        const response = await axios.get(
-          `${AppApiEndpoints.API_END_POINT}${portalEndpoint}?limit=100`,
-        );
+        const items: TenantPortalListItem[] = [];
+        let page = 1;
+        let totalPages = 1;
 
-        if (response.data.success) {
-          const items: TenantPortalListItem[] = response.data.data?.items ?? [];
-          const params = new URLSearchParams({ tenantId });
-          const configResponse = await axios.get<{
-            success: boolean;
-            message: string;
-            data: TenantConfigurationItem[];
-          }>(
-            `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.MODULE_TENANT.GET_CONFIG}?${params.toString()}`,
+        do {
+          const response = await axios.get(
+            `${AppApiEndpoints.API_END_POINT}${portalEndpoint}`,
+            { params: { page, limit: 100 } },
           );
-          if (!configResponse.data.success) {
+          if (!response.data?.success) {
             throw new Error(
-              configResponse.data.message || "Failed to load tenant configs",
+              response.data?.message || "Failed to load tenant portal list",
             );
           }
-          const configurations = Array.isArray(configResponse.data.data)
-            ? configResponse.data.data
-            : [];
 
-          const options: TenantPortalOption[] = items
-            .filter((item) =>
-              configurations.some(
-                (configuration) =>
-                  configuration.portalName.trim().toLowerCase() ===
-                  item.portalName.trim().toLowerCase(),
-              ),
-            )
-            .map((item) => ({
-              id: item.portalId,
-              name: item.portalName,
-            }));
-          setPortalOptions(options);
-          setFormData((previous) => ({
-            ...previous,
-            portal: options.some((option) => option.id === previous.portal)
-              ? previous.portal
-              : options[0]?.id || "",
-          }));
+          items.push(...(response.data.data?.items ?? []));
+          totalPages = response.data.data?.pagination?.totalPages ?? page;
+          page += 1;
+        } while (page <= totalPages);
 
-          try {
-            const tenantParams = new URLSearchParams({
-              page: "1",
-              limit: "1000",
+        const options = items.map((item) => ({
+          id: item.portalId,
+          name: item.portalName,
+        }));
+        setPortalOptions(options);
+        setFormData((previous) => ({
+          ...previous,
+          portal: options.some((option) => option.id === previous.portal)
+            ? previous.portal
+            : options[0]?.id || "",
+        }));
+
+        try {
+          const tenantParams = new URLSearchParams({
+            page: "1",
+            limit: "1000",
+          });
+          const tenantResponse = await axios.get(
+            `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.TENANT.GET_TENANT}?${tenantParams.toString()}`,
+          );
+          const tenantData = tenantResponse.data;
+          const tenants: TenantRecord[] = Array.isArray(tenantData?.tenants)
+            ? tenantData.tenants
+            : Array.isArray(tenantData?.data?.tenants)
+              ? tenantData.data.tenants
+              : Array.isArray(tenantData?.data?.items)
+                ? tenantData.data.items
+                : Array.isArray(tenantData?.data)
+                  ? tenantData.data
+                  : [];
+          const tenant = tenants.find(
+            (item) =>
+              (item.tenantCode || item.tenantJobCode || item.tenantId)
+                ?.trim()
+                .toLowerCase() === tenantId.trim().toLowerCase(),
+          );
+          if (tenant) {
+            setTenantDetails({
+              tenantCode: tenant.tenantCode || tenant.tenantJobCode || tenantId,
+              tenantName:
+                tenant.tenantName || tenant.organizationName || "Tenant",
+              tenantLogo: tenant.tenantLogo ?? null,
+              domainName: tenant.domainName ?? null,
+              organizationName: tenant.organizationName ?? null,
+              emailId: tenant.emailId || "",
+              phoneNumber: tenant.phoneNumber || "",
+              mobileNumber: tenant.mobileNumber || "",
+              plan: tenant.plan || "",
+              status: tenant.status || "",
             });
-            const tenantResponse = await axios.get(
-              `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.TENANT.GET_TENANT}?${tenantParams.toString()}`,
-            );
-            const tenantData = tenantResponse.data;
-            const tenants: TenantRecord[] = Array.isArray(tenantData?.tenants)
-              ? tenantData.tenants
-              : Array.isArray(tenantData?.data?.tenants)
-                ? tenantData.data.tenants
-                : Array.isArray(tenantData?.data?.items)
-                  ? tenantData.data.items
-                  : Array.isArray(tenantData?.data)
-                    ? tenantData.data
-                    : [];
-            const tenant = tenants.find(
-              (item) =>
-                (item.tenantCode || item.tenantJobCode || item.tenantId)
-                  ?.trim()
-                  .toLowerCase() === tenantId.trim().toLowerCase(),
-            );
-            if (tenant) {
-              setTenantDetails({
-                tenantCode:
-                  tenant.tenantCode || tenant.tenantJobCode || tenantId,
-                tenantName:
-                  tenant.tenantName || tenant.organizationName || "Tenant",
-                tenantLogo: tenant.tenantLogo ?? null,
-                domainName: tenant.domainName ?? null,
-                organizationName: tenant.organizationName ?? null,
-                emailId: tenant.emailId || "",
-                phoneNumber: tenant.phoneNumber || "",
-                mobileNumber: tenant.mobileNumber || "",
-                plan: tenant.plan || "",
-                status: tenant.status || "",
-              });
-            }
-          } catch (error) {
-            console.error("Error fetching tenant details:", error);
           }
+        } catch (error) {
+          console.error("Error fetching tenant details:", error);
         }
       } catch (error) {
         console.error("Error fetching tenant portal list:", error);
@@ -913,7 +872,17 @@ const Usercards = () => {
     >,
   ) => {
     const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
+    setFormData((prev) => ({
+      ...prev,
+      [name]: value,
+      ...(name === "portal"
+        ? {
+            parentNavigation: "",
+            parentModule: "",
+            childNavigations: [],
+          }
+        : {}),
+    }));
   };
 
   /* ====== TOGGLE CHILD NAVIGATION ====== */
@@ -1985,7 +1954,7 @@ const Usercards = () => {
         <AddTenantFeatureForm
           formData={formData}
           isLoading={isLoading}
-          portalOptions={allPortalOptions}
+          portalOptions={portalOptions}
           parentModuleOptions={parentModuleOptions}
           onClose={closeAddFeatureModal}
           onReset={resetForm}

@@ -111,8 +111,8 @@ const AddFeatureForm = ({
                     >
                       <option value="">
                         {portalOptions.length
-                          ? "Select module"
-                          : "Loading modules..."}
+                          ? "Select portal"
+                          : "Loading portals..."}
                       </option>
                       {portalOptions.map((option) => (
                         <option key={option.id} value={option.name}>

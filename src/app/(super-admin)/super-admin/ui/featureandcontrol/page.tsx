@@ -114,17 +114,30 @@ const Page = () => {
   /* ====== LOAD PORTALS (for Select Module dropdown) ====== */
   const loadPortals = async () => {
     try {
-      const response = await axios.get(
-        `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.PORTAL.GET_ALL}?limit=100`,
-      );
-      if (response.data.success) {
-        const items: PortalListItem[] = response.data.data.items ?? [];
-        setPortals(items);
-        setFormData((previous) => ({
-          ...previous,
-          portal: previous.portal || items[0]?.portalName || "",
-        }));
-      }
+      const items: PortalListItem[] = [];
+      let page = 1;
+      let totalPages = 1;
+
+      do {
+        const response = await axios.get(
+          `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.PORTAL.GET_ALL}`,
+          { params: { page, limit: 100 } },
+        );
+
+        if (!response.data?.success) {
+          throw new Error(response.data?.message || "Failed to load portal list");
+        }
+
+        items.push(...(response.data.data?.items ?? []));
+        totalPages = response.data.pagination?.totalPages ?? page;
+        page += 1;
+      } while (page <= totalPages);
+
+      setPortals(items);
+      setFormData((previous) => ({
+        ...previous,
+        portal: previous.portal || items[0]?.portalName || "",
+      }));
     } catch (error) {
       console.error("Error fetching portal list:", error);
       toast.error("Failed to load portal list");
