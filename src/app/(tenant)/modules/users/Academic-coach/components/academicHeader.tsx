@@ -1,7 +1,7 @@
 "use client";
 
 import { useTheme } from "@/context/ThemeContext";
-import { CalendarDays, Bell, Sun, Moon, User, X } from "lucide-react";
+import { CalendarDays, Bell, Sun, Moon, User,  ChevronRight, LogOut, UserRound, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import React, { useEffect, useRef, useState } from "react";
 import LeaveForm from "@/app/(tenant)/modules/users/Academic-coach/components/leaveRequest";
@@ -13,6 +13,9 @@ import AddMeeting from "@/app/(tenant)/modules/users/Academic-coach/components/a
 import AddGroupAssignClass from "@/app/(tenant)/modules/users/Academic-coach/components/addGroupAssignClass";
 import UpgradeClassForm from "./upgradeClass";
 import { AppApiEndpoints } from "@/app/_components/contents/api-endpoints";
+import { toast } from "react-toastify";
+import { AppValidationMessages } from "@/app/_components/contents/validation_message";
+import "react-toastify/dist/ReactToastify.css";
 type Props = {
   readonly currentSection: string;
   readonly showBackButton?: boolean;
@@ -56,6 +59,71 @@ type NotificationType = {
   isRead: boolean;
 };
 
+type AcademicCoachAttendanceSession = {
+  checkInTime?: string | null;
+  checkInTimeLocal?: string | null;
+  checkOutTime?: string | null;
+  checkOutTimeLocal?: string | null;
+};
+
+type AcademicCoachAttendanceRecord = {
+  attendanceDate?: string;
+  createdAt?: string;
+  checkInTime?: string | null;
+  checkOutTime?: string | null;
+  sessions?: AcademicCoachAttendanceSession[];
+};
+
+type AcademicCoachAttendanceHistoryResponse = {
+  success: boolean;
+  message?: string;
+  data: AcademicCoachAttendanceRecord[];
+};
+
+function getLocalDateKey(date: Date): string {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+function getAttendanceDateKey(record: AcademicCoachAttendanceRecord): string {
+  const value = record.attendanceDate || record.createdAt;
+  if (!value) return "";
+  if (/^\d{4}-\d{2}-\d{2}/.test(value)) return value.slice(0, 10);
+
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : getLocalDateKey(date);
+}
+function formatAttendanceActionTime(value?: string | null): string {
+  const timeValue = value?.trim();
+  if (!timeValue) return "";
+
+  const timeOnly = timeValue.match(
+    /^(\d{1,2}):(\d{2})(?::\d{2})?\s*(AM|PM)?$/i
+  );
+  const parsedHour = timeOnly ? Number(timeOnly[1]) : 0;
+  const hour = timeOnly
+    ? timeOnly[3]
+      ? (parsedHour % 12) + (timeOnly[3].toUpperCase() === "PM" ? 12 : 0)
+      : parsedHour
+    : 0;
+  const date = timeOnly
+    ? new Date(
+        2000,
+        0,
+        1,
+        hour,
+        Number(timeOnly[2])
+      )
+    : new Date(timeValue);
+  if (Number.isNaN(date.getTime())) return timeValue;
+  return date.toLocaleTimeString("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    hour12: true,
+  });
+}
+
 export default function AcademicHeader({
   currentSection,
   showBackButton = false,
@@ -84,7 +152,6 @@ export default function AcademicHeader({
   const [trailWrite, setTrailWrite] = useState(true); // For Add New Student - Default true
   const [calendarWrite, setCalendarWrite] = useState(true); // For Add Meeting - Default true
   const [studentListWrite, setStudentListWrite] = useState(true); // For Assign Group Class - Default true
-  const [teacherRescheduleWrite, setTeacherRescheduleWrite] = useState(true); // For Assign Group Class - Default true
 
   useEffect(() => {
     const roleAccessRaw = localStorage.getItem("AcademicRolePermission");
@@ -103,7 +170,6 @@ export default function AcademicHeader({
         setTrailWrite(modules?.trialmanagement?.write !== false);
         setCalendarWrite(modules?.schedule?.write !== false);
         setStudentListWrite(modules?.managestudents?.write !== false);
-        setTeacherRescheduleWrite(modules?.manageteachers?.write !== false);
       } catch (error) {
         console.error("❌ Invalid AcademicRolePermission JSON", error);
       }
@@ -191,16 +257,120 @@ export default function AcademicHeader({
     }
   };
   const [open, setOpen] = useState(false);
-  const menuRef = useRef(null);
+  const [loginTime, setLoginTime] = useState("");
+  const [attendanceStatus, setAttendanceStatus] = useState<
+    "checked-in" | "checked-out"
+  >("checked-out");
+  const [attendanceStatusLoaded, setAttendanceStatusLoaded] = useState(false);
+  const [attendanceActionTime, setAttendanceActionTime] = useState("");
+  const [attendanceSubmitting, setAttendanceSubmitting] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+
+    useEffect(() => {
+      let isCurrent = true;
+  
+      const loadAttendanceStatus = async () => {
+        const token = localStorage.getItem("AcademicCoachAuthToken");
+        if (!token) {
+          setAttendanceStatusLoaded(true);
+          return;
+        }
+  
+        try {
+          const response =
+            await axios.get<AcademicCoachAttendanceHistoryResponse>(
+              `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.SUPERVISOR_ATTENDANCE.GET_MY_HISTORY}`,
+              {
+                headers: {
+                  Authorization: `Bearer ${token}`,
+                  "Content-Type": "application/json",
+                },
+              }
+            );
+          if (!response.data.success || !Array.isArray(response.data.data)) {
+            throw new Error(
+              response.data.message || "Unable to load attendance status."
+            );
+          }
+  
+          const todayKey = getLocalDateKey(new Date());
+          const todayRecords = response.data.data
+            .filter((record) => getAttendanceDateKey(record) === todayKey)
+            .sort((left, right) => {
+              const leftDate = new Date(
+                left.attendanceDate || left.createdAt || 0
+              ).getTime();
+              const rightDate = new Date(
+                right.attendanceDate || right.createdAt || 0
+              ).getTime();
+              return rightDate - leftDate;
+            });
+          const latestRecord = todayRecords[0];
+  
+          if (latestRecord) {
+            const latestSession =
+              latestRecord.sessions?.[latestRecord.sessions.length - 1];
+            const checkInTime = latestSession
+              ? latestSession.checkInTimeLocal || latestSession.checkInTime
+              : latestRecord.checkInTime;
+            const checkOutTime = latestSession
+              ? latestSession.checkOutTimeLocal || latestSession.checkOutTime
+              : latestRecord.checkOutTime;
+            const isCheckedIn = Boolean(checkInTime && !checkOutTime);
+  
+            if (isCurrent) {
+              setAttendanceStatus(isCheckedIn ? "checked-in" : "checked-out");
+              setAttendanceActionTime(
+                formatAttendanceActionTime(
+                  (isCheckedIn ? checkInTime : checkOutTime) || ""
+                )
+              );
+            }
+          } else if (isCurrent) {
+            setAttendanceStatus("checked-out");
+            setAttendanceActionTime("");
+          }
+        } catch (requestError: unknown) {
+          if (isCurrent) {
+            const message = axios.isAxiosError<{
+              message?: string;
+              error?: string;
+            }>(requestError)
+              ? requestError.response?.data?.message ||
+                requestError.response?.data?.error
+              : requestError instanceof Error
+                ? requestError.message
+                : undefined;
+            toast.error(message || "Unable to load attendance status.");
+          }
+        } finally {
+          if (isCurrent) setAttendanceStatusLoaded(true);
+        }
+      };
+  
+      void loadAttendanceStatus();
+      return () => {
+        isCurrent = false;
+      };
+    }, []);
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      if (menuRef.current && !(menuRef.current as any).contains(e.target)) {
+      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setOpen(false);
       }
     }
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
+
+    useEffect(() => {
+      setLoginTime(
+        new Date().toLocaleTimeString([], {
+          hour: "numeric",
+          minute: "2-digit",
+        })
+      );
+    }, []);
 
   const handleLogOut = async () => {
     try {
@@ -228,6 +398,74 @@ export default function AcademicHeader({
       router.push("/modules/users/Academic-coach/ui/login");
     }
   };
+    const handleAttendanceToggle = async (
+      status: "checked-in" | "checked-out"
+    ) => {
+      if (
+        status === attendanceStatus ||
+        attendanceSubmitting ||
+        !attendanceStatusLoaded
+      ) {
+        return;
+      }
+  
+      const token = localStorage.getItem("AcademicCoachAuthToken");
+      if (!token) {
+        toast.error(AppValidationMessages.AUTH.TOKEN_REQUIRED);
+        return;
+      }
+  
+      setAttendanceSubmitting(true);
+      try {
+        const response = await axios.post<{
+          success?: boolean;
+          message?: string;
+          error?: string;
+        }>(
+          `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.SUPERVISOR_ATTENDANCE.RECORD}`,
+          { action: status === "checked-in" ? "CHECK_IN" : "CHECK_OUT" },
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+          }
+        );
+        if (response.data?.success === false) {
+          toast.error(
+            response.data.message ||
+              response.data.error ||
+              "The attendance action was rejected."
+          );
+          return;
+        }
+  
+        setAttendanceStatus(status);
+        setAttendanceActionTime(
+          new Date().toLocaleTimeString([], {
+            hour: "numeric",
+            minute: "2-digit",
+          })
+        );
+        toast.success(status === "checked-in" ? "Checked in successfully." : "Checked out successfully.");
+      } catch (requestError: unknown) {
+        const responseMessage = axios.isAxiosError<{
+          message?: string;
+          error?: string;
+        }>(requestError)
+          ? requestError.response?.data?.message ||
+            requestError.response?.data?.error
+          : undefined;
+        toast.error(
+          responseMessage ||
+            (axios.isAxiosError(requestError) && !requestError.response
+              ? "Unable to reach the attendance service."
+              : "Unable to record attendance. Please try again.")
+        );
+      } finally {
+        setAttendanceSubmitting(false);
+      }
+    };
   useEffect(() => {
     const socket = getSocket(userId ?? "");
 
@@ -405,12 +643,111 @@ export default function AcademicHeader({
               <Moon className="w-4 h-4 text-gray-800 dark:text-white" />
             )}
           </button>
-          <button
-            className="p-2.5 bg-white dark:bg-gray-700 rounded-full"
-            onClick={() => setOpen((prev) => !prev)}
-          >
-            <User className="w-4 h-4 text-gray-800 dark:text-white" />
-          </button>
+          <div ref={menuRef} className="relative">
+            <button
+              type="button"
+              className="p-2.5 bg-white dark:bg-gray-700 rounded-full"
+              onClick={() => setOpen((prev) => !prev)}
+              aria-expanded={open}
+              aria-label="Open profile menu"
+            >
+              <User className="w-4 h-4 text-gray-800 dark:text-white" />
+            </button>
+            {open && (
+              <div className="absolute right-0 top-full z-50 mt-2 w-[min(320px,calc(100vw-2rem))] rounded-xl border border-[#DDE2EC] bg-white p-3 shadow-xl dark:border-gray-600 dark:bg-[#252525]">
+                <div className="rounded-xl bg-[#F7F8FC] p-2.5 dark:bg-[#30343F]">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-full bg-[#D9EEFF] text-[#576CBC]">
+                      <UserRound className="h-9 w-9" strokeWidth={1.6} />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="truncate text-[17px] font-semibold text-[#101B3C] dark:text-white">
+                        {userName || "AcademicCoach"}
+                      </p>
+                      <p className="mt-0.5 text-xs text-[#46536F] dark:text-gray-300">
+                        Academic Coach
+                      </p>
+                      <p className="mt-0.5 text-xs text-gray-500 dark:text-gray-400">
+                        Login Time : {loginTime || "—"}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                <div
+                  aria-label="Attendance controls"
+                  className="relative mt-3 flex rounded-full bg-[#E8ECFF] p-1 dark:bg-[#363D5D]"
+                >
+                  <span
+                    aria-hidden="true"
+                    className={`absolute bottom-1 top-1 w-[calc(50%-0.25rem)] rounded-full bg-[#586FC0] shadow-sm transition-transform duration-300 ease-in-out ${
+                      attendanceStatus === "checked-out"
+                        ? "translate-x-full"
+                        : "translate-x-0"
+                    }`}
+                  />
+                  <button
+                    type="button"
+                    disabled={attendanceSubmitting || !attendanceStatusLoaded}
+                    aria-pressed={attendanceStatus === "checked-in"}
+                    onClick={() => handleAttendanceToggle("checked-in")}
+                    className={`relative z-10 flex-1 rounded-full px-3 py-2 text-sm font-medium transition-colors duration-300 disabled:cursor-wait disabled:opacity-60 ${
+                      attendanceStatus === "checked-in"
+                        ? "text-white"
+                        : "text-[#586FC0] dark:text-[#C1CCFF]"
+                    }`}
+                  >
+                    Check-In
+                  </button>
+                  <button
+                    type="button"
+                    disabled={attendanceSubmitting || !attendanceStatusLoaded}
+                    aria-pressed={attendanceStatus === "checked-out"}
+                    onClick={() => handleAttendanceToggle("checked-out")}
+                    className={`relative z-10 flex-1 rounded-full px-3 py-2 text-sm font-medium transition-colors duration-300 disabled:cursor-wait disabled:opacity-60 ${
+                      attendanceStatus === "checked-out"
+                        ? "text-white"
+                        : "text-[#586FC0] dark:text-[#C1CCFF]"
+                    }`}
+                  >
+                    Check-Out
+                  </button>
+                </div>
+                {attendanceActionTime && (
+                  <p
+                    aria-live="polite"
+                    className="mt-2 text-center text-xs text-gray-500 dark:text-gray-400"
+                  >
+                    {attendanceStatus === "checked-in"
+                      ? "Checked in"
+                      : "Checked out"}{" "}
+                    at {attendanceActionTime}
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    router.push("/modules/users/Academic-coach/ui/profile");
+                  }}
+                  className="mt-2 flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-[#34415F] dark:text-gray-200"
+                >
+                  <User className="h-4 w-4 fill-[#586FC0] text-[#586FC0]" />
+                  <span className="flex-1 font-medium">My Profile</span>
+                  <ChevronRight className="h-4 w-4" />
+                </button>
+
+                <button
+                  onClick={handleLogOut}
+                  className="flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm text-[#34415F] hover:bg-gray-50 dark:text-gray-200 dark:hover:bg-gray-700"
+                >
+                  <LogOut className="h-4 w-4 text-[#E24848]" />
+                  <span className="font-medium">Logout</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </div>
       {showLeaveForm && <LeaveForm onClose={() => setShowLeaveForm(false)} />}
@@ -431,20 +768,6 @@ export default function AcademicHeader({
       )}
       {showUpgradeClass && (
         <UpgradeClassForm onClose={() => setShowUpgradeClass(false)} />
-      )}
-      {open && (
-        <div className="absolute right-5 mt-2 w-40 bg-[#ffff] dark:bg-[#252525] shadow-lg rounded-lg py-2 z-50">
-          <div className="px-4 py-2 text-sm text-gray-800 dark:text-white font-semibold">
-            {userName}
-          </div>
-          <hr className="border-gray-300 dark:border-gray-600 my-1" />
-          <button
-            onClick={handleLogOut}
-            className="w-full text-left px-4 py-2 text-sm text-red-500 hover:bg-gray-100 dark:hover:bg-gray-700"
-          >
-            Log Out
-          </button>
-        </div>
       )}
       {showNotification && (
         <div
