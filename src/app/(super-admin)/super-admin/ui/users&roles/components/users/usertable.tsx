@@ -750,10 +750,6 @@ const Usertable = () => {
                             >
                               View Details
                             </button>
-
-                            <button className="w-full text-center px-3 py-2 text-[10px] hover:bg-gray-100 dark:hover:bg-gray-700 rounded-b-lg">
-                              Edit
-                            </button>
                           </div>
                         )}
                       </td>

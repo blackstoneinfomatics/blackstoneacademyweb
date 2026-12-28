@@ -331,7 +331,7 @@ export default function SuperAdminHeader({
   }, []);
 
   const handleLogOut = () => {
-    router.push("/modules/users/super-admin/ui/sign");
+    router.push("/super-admin/ui/login");
   };
 
   // Load on component mount
