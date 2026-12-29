@@ -2,87 +2,230 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import React from "react";
 import { usePathname } from "next/navigation";
-import { RiDashboardFill } from "react-icons/ri";
+import { useEffect, useState } from "react";
 import {
-  MdContactSupport,
-  MdLocalLibrary,
-  MdDateRange,
-  MdQuestionAnswer,
-} from "react-icons/md";
-import { IoBookmarks, IoPeopleSharp } from "react-icons/io5";
-import "@/styles/globals.css";
-const SidebarItems = [
+  BookOpenCheck,
+  CalendarDays,
+  ChevronDown,
+  CircleHelp,
+  ClipboardList,
+  GraduationCap,
+  LayoutDashboard,
+  MessageSquareText,
+  Presentation,
+  UsersRound,
+} from "lucide-react";
+import type { PermissionState } from "@/contexts/PermissionsContext";
+
+const route = "/modules/users/Academic-coach/ui";
+
+const items = [
   {
     name: "Dashboard",
-    href: "/Academic",
-    icon: RiDashboardFill,
+    href: `${route}/dashboard`,
+    permission: "dashboard",
+    icon: LayoutDashboard,
   },
   {
-    name: "Trial Management",
-    href: "/Academic/trailManagement",
-    icon: IoBookmarks,
+    name: "Class Management",
+    href: `${route}/manageteachers`,
+    permission: "classmanagement",
+    icon: ClipboardList,
   },
   {
     name: "Manage Students",
-    href: "/Academic/manageStudents",
-    icon: IoPeopleSharp,
+    href: `${route}/managestudents`,
+    permission: "managestudents",
+    icon: UsersRound,
   },
   {
     name: "Manage Teachers",
-    href: "/Academic/manageTeachers",
-    icon: MdLocalLibrary,
+    href: `${route}/manageteacher`,
+    permission: "manageteacher",
+    icon: GraduationCap,
   },
   {
-    name: "Schedule",
-    href: "/Academic/schedule",
-    icon: MdDateRange,
+    name: "Leave Management",
+    href: `${route}/leavemanagement`,
+    permission: "leave",
+    icon: BookOpenCheck,
+  },
+  {
+    name: "Meeting",
+    href: `${route}/meetingtraining`,
+    permission: "calendar",
+    icon: Presentation,
   },
   {
     name: "Messages",
-    href: "/Academic/messages",
-    icon: MdQuestionAnswer,
+    href: `${route}/messages`,
+    permission: "messages",
+    icon: MessageSquareText,
   },
   {
     name: "Support",
-    href: "/Academic/support",
-    icon: MdContactSupport,
+    href: `${route}/support`,
+    permission: "support",
+    icon: CircleHelp,
   },
 ];
 
-export default function Sidebar1() {
-  const currentPath = usePathname(); // Get the current path
+const scheduleItems = [
+  {
+    name: "Trial Session",
+    href: `${route}/trialsession`,
+    permission: "schedule",
+  },
+  {
+    name: "Regular Session",
+    href: `${route}/regularsession`,
+    permission: "schedule",
+  },
+];
+
+interface SidebarProps {
+  permissions: PermissionState;
+  onNavigate?: () => void;
+}
+
+export default function Sidebar1({
+  permissions,
+  onNavigate,
+}: SidebarProps) {
+  const pathname = usePathname();
+  const isScheduleRoute =
+    pathname === `${route}/schedule` ||
+    pathname === `${route}/trialsession` ||
+    pathname.startsWith(`${route}/trailmanagement`);
+  const [scheduleOpen, setScheduleOpen] = useState(isScheduleRoute);
+
+  useEffect(() => {
+    if (isScheduleRoute) setScheduleOpen(true);
+  }, [isScheduleRoute]);
+
+  const hasReadAccess = (permission: string) =>
+    permissions[permission]?.read ?? true;
+
+  const itemClass = (active: boolean) =>
+    `flex min-h-10 w-full items-center gap-3 rounded-lg px-3 py-2 text-left text-[13px] transition-colors ${
+      active
+        ? "bg-[#576CBC] font-medium text-white"
+        : "text-[#8796a8] hover:bg-[#123a5a] hover:text-white"
+    }`;
+
   return (
-    <div className="sidebar__wrapper">
-      <aside className="sidebar shadow-lg">
-        <div className='flex justify-center align-middle p-4 gap-2'>
-      <Image     src="/assets/images/blackstone.png" width={150} height={150} className='bg-cover bg-center w-8 h-12' alt='logo' />
-            {/* <div className="text-white">
-                <h3 className="font-bold text-[19px]">AL FURQAN</h3>
-                <h4 className="font-light text-[17px] justify-end ml-8 -mt-3 font-sans">academy</h4>
-            </div> */}
-        </div>
-        <ul className="sidebar__list text-center align-middle justify-center">
-          {SidebarItems.map(({ name, href, icon: Icon }) => (
-            <Link href={href} className="sidebar__item" key={name}>
-              <li
-                className={`sidebar__link ${
-                  currentPath === href
-                    ? "flex bg-[#476a9b] text-[#fff] align-middle w-full p-2"
-                    : ""
-                }`}
-                key={name}
+    <aside className="flex h-full w-full flex-col bg-[#062c4b] px-4 py-4 text-white">
+      <Link
+        href={`${route}/dashboard`}
+        onClick={onNavigate}
+        aria-label="Blackstone Academy dashboard"
+        className="mb-5 flex min-h-16 items-center justify-center border-b border-white/10 px-1 pb-4"
+      >
+        <Image
+          src="/assets/images/blackstone.png"
+          alt="Blackstone Academy"
+          width={320}
+          height={90}
+          priority
+          className="h-auto max-h-14 w-full object-contain"
+        />
+      </Link>
+      <nav aria-label="Academic Coach" className="flex-1">
+        <ul className="space-y-1">
+          <li>
+            {hasReadAccess(items[0].permission) ? (
+              <Link
+                href={items[0].href}
+                onClick={onNavigate}
+                aria-current={pathname === items[0].href ? "page" : undefined}
+                className={itemClass(pathname === items[0].href)}
               >
-                <span className="sidebar__icon ml-2">
-                  <Icon />
-                </span>
-                <span className="sidebar__name text-center">{name}</span>
+                <LayoutDashboard aria-hidden="true" size={17} />
+                <span>Dashboard</span>
+              </Link>
+            ) : (
+              <span className={`${itemClass(false)} cursor-not-allowed opacity-50`}>
+                <LayoutDashboard aria-hidden="true" size={17} />
+                <span>Dashboard</span>
+              </span>
+            )}
+          </li>
+          <li>
+            <button
+              type="button"
+              onClick={() => setScheduleOpen((open) => !open)}
+              aria-expanded={scheduleOpen}
+              className={itemClass(isScheduleRoute)}
+            >
+              <CalendarDays aria-hidden="true" size={17} />
+              <span className="flex-1">Schedule</span>
+              <ChevronDown
+                aria-hidden="true"
+                size={15}
+                className={`transition-transform ${scheduleOpen ? "rotate-180" : ""}`}
+              />
+            </button>
+            {scheduleOpen && (
+              <ul className="space-y-1 pb-1 pl-9 pt-1">
+                {scheduleItems.map((item) => {
+                  const active = pathname === item.href.split("?")[0];
+                  const allowed = hasReadAccess(item.permission);
+
+                  return (
+                    <li key={item.name}>
+                      {allowed ? (
+                        <Link
+                          href={item.href}
+                          onClick={onNavigate}
+                          aria-current={active ? "page" : undefined}
+                          className={`block rounded-md px-2 py-1.5 text-[12px] transition-colors ${
+                            active
+                              ? "font-medium text-white"
+                              : "text-[#8796a8] hover:text-white"
+                          }`}
+                        >
+                          {item.name}
+                        </Link>
+                      ) : (
+                        <span className="block cursor-not-allowed px-2 py-1.5 text-[12px] text-[#64788d]">
+                          {item.name}
+                        </span>
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </li>
+          {items.slice(1).map((item) => {
+            const Icon = item.icon;
+            const active = pathname === item.href;
+            const allowed = hasReadAccess(item.permission);
+
+            return (
+              <li key={item.name}>
+                {allowed ? (
+                  <Link
+                    href={item.href}
+                    onClick={onNavigate}
+                    aria-current={active ? "page" : undefined}
+                    className={itemClass(active)}
+                  >
+                    <Icon aria-hidden="true" size={17} />
+                    <span>{item.name}</span>
+                  </Link>
+                ) : (
+                  <span className={`${itemClass(false)} cursor-not-allowed opacity-50`}>
+                    <Icon aria-hidden="true" size={17} />
+                    <span>{item.name}</span>
+                  </span>
+                )}
               </li>
-            </Link>
-          ))}
+            );
+          })}
         </ul>
-      </aside>
-    </div>
+      </nav>
+    </aside>
   );
 }

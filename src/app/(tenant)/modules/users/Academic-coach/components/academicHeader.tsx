@@ -18,6 +18,7 @@ import { AppValidationMessages } from "@/app/_components/contents/validation_mes
 import "react-toastify/dist/ReactToastify.css";
 type Props = {
   readonly currentSection: string;
+  readonly onAddStudent?: () => void;
   readonly showBackButton?: boolean;
   readonly showBackPath?: string;
   readonly students?: Student[];
@@ -126,6 +127,7 @@ function formatAttendanceActionTime(value?: string | null): string {
 
 export default function AcademicHeader({
   currentSection,
+  onAddStudent,
   showBackButton = false,
   showBackPath = "",
   students = [],
@@ -540,6 +542,27 @@ export default function AcademicHeader({
 
 
   const renderButton = () => {
+    if (currentSection === "Trial Session") {
+      return (
+        <button
+          onClick={onAddStudent ?? (() => setAddApplicant(true))}
+          className="bg-[#576CBC] hover:bg-[#4459A9] text-white text-sm px-4 py-2 rounded-lg"
+          disabled={!trailWrite}
+        >
+          Add New
+        </button>
+      );
+    }
+    if (currentSection === "Regular Session") {
+      return (
+        <button
+          onClick={onAddStudent}
+          className="rounded-lg bg-[#576CBC] px-4 py-2 text-sm text-white hover:bg-[#4459A9]"
+        >
+          Add New
+        </button>
+      );
+    }
     if (currentSection === "Dashboard") {
       return (
         <button

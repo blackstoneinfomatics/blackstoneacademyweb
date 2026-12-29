@@ -3,7 +3,6 @@
 import { useState, useEffect } from "react";
 import Modal from "react-modal";
 import { FaEllipsisV } from "react-icons/fa";
-import BaseLayout1 from "@/app/(tenant)/modules/users/Academic-coach/components/BaseLayout1";
 import { useRouter } from "next/navigation";
 import AddEvaluationModal from "@/app/(tenant)/modules/users/Academic-coach/Academic/AddEvaluationModel";
 import { User } from "@/types";
@@ -1214,13 +1213,6 @@ const TrailSection = () => {
     setCurrentPage(1); // Reset to first page
   };
 
-  if (errorMessage) {
-    return (
-      <BaseLayout1>
-        <div className="min-h-screen p-2">{errorMessage}</div>
-      </BaseLayout1>
-    );
-  }
   const updateClick = async (id: string | undefined) => {
     const formDataNames = {
       _id: formData?._id ?? "",
@@ -1366,11 +1358,7 @@ const TrailSection = () => {
   });
 
   if (errorMessage) {
-    return (
-      <BaseLayout1>
-        <div className="min-h-screen p-4">{errorMessage}</div>
-      </BaseLayout1>
-    );
+    return <div className="min-h-screen p-4">{errorMessage}</div>;
   }
 
   // Utility to find relevant meeting for a user

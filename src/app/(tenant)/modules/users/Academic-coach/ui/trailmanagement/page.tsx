@@ -1,12 +1,18 @@
 "use client";
 import BaseLayout1 from "@/app/(tenant)/modules/users/Academic-coach/components/BaseLayout1";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import TrailSection from "../../components/TrailSection/page";
 import Evaluation from "../../components/Evaluation/page";
 import AcademicHeader from "../../components/academicHeader";
 
 const Page = () => {
   const [activeTab, setActiveTab] = useState("evaluation");
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("tab") === "trial") {
+      setActiveTab("trial");
+    }
+  }, []);
 
   return (
     <BaseLayout1>
