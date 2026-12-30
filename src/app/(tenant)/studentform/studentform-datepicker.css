@@ -1,0 +1,249 @@
+.student-form-datepicker-popper {
+  z-index: 50;
+}
+
+.react-datepicker.student-form-calendar {
+  width: 296px;
+  overflow: hidden;
+  border: 1px solid #dfe6f7;
+  border-radius: 16px;
+  background: #fff;
+  box-shadow: 0 16px 38px rgba(42, 63, 117, 0.2);
+  font-family: inherit;
+}
+
+.student-form-calendar .react-datepicker__month-container {
+  width: 100%;
+}
+
+.student-form-calendar .react-datepicker__header {
+  padding: 14px 10px 10px;
+  border: 0;
+  border-radius: 0;
+  background: linear-gradient(135deg, #536db2, #7891d7);
+}
+
+.student-form-calendar .react-datepicker__current-month {
+  margin-bottom: 8px;
+  color: #fff;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.student-form-calendar .react-datepicker__navigation {
+  top: 12px;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  transition: background-color 150ms ease;
+}
+
+.student-form-calendar .react-datepicker__navigation:hover {
+  background: rgba(255, 255, 255, 0.16);
+}
+
+.student-form-calendar .react-datepicker__navigation--previous {
+  left: 12px;
+}
+
+.student-form-calendar .react-datepicker__navigation--next {
+  right: 12px;
+}
+
+.student-form-calendar .react-datepicker__navigation-icon::before {
+  border-color: #fff;
+  border-width: 2px 2px 0 0;
+}
+
+.student-form-calendar .react-datepicker__day-names {
+  display: flex;
+  justify-content: space-between;
+  margin: 0;
+}
+
+.student-form-calendar .react-datepicker__day-name {
+  width: 34px;
+  margin: 0;
+  color: rgba(255, 255, 255, 0.78);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 28px;
+}
+
+.student-form-calendar .react-datepicker__month {
+  margin: 10px 12px 14px;
+}
+
+.student-form-calendar .react-datepicker__week {
+  display: flex;
+  justify-content: space-between;
+}
+
+.student-form-calendar .react-datepicker__day {
+  width: 34px;
+  height: 34px;
+  margin: 2px 0;
+  border-radius: 10px;
+  color: #263653;
+  font-size: 12px;
+  line-height: 34px;
+  transition: background-color 150ms ease, color 150ms ease;
+}
+
+.student-form-calendar .react-datepicker__day:hover {
+  border-radius: 10px;
+  background: #edf1fc;
+  color: #405b9f;
+}
+
+.student-form-calendar .react-datepicker__day--selected,
+.student-form-calendar .react-datepicker__day--keyboard-selected {
+  border-radius: 10px;
+  background: #5873bd;
+  color: #fff;
+  font-weight: 600;
+}
+
+.student-form-calendar .react-datepicker__day--selected:hover,
+.student-form-calendar .react-datepicker__day--keyboard-selected:hover {
+  background: #405b9f;
+  color: #fff;
+}
+
+.student-form-calendar .react-datepicker__day--today {
+  box-shadow: inset 0 0 0 1px #8ea1d5;
+  font-weight: 600;
+}
+
+.student-form-calendar .react-datepicker__day--outside-month {
+  color: #aab4ca;
+}
+
+.student-form-calendar .react-datepicker__day--disabled {
+  color: #c8cfdd;
+}
+
+.student-form-calendar .react-datepicker__triangle {
+  display: none;
+}
+
+
+/* Professional Details Dropdown Styling */
+
+.professional-select {
+  color: #172344;
+  background-color: rgba(255, 255, 255, 0.38);
+  border: 1px solid #dce3f4;
+}
+
+/* Dropdown options */
+
+.professional-select option {
+  background-color: #dfe6ff;
+  color: #172344;
+  padding: 10px;
+}
+
+/* Selected option */
+
+.professional-select option:checked {
+  background-color: #5873bd;
+  color: white;
+}
+
+/* Focus */
+
+.professional-select:focus {
+  border-color: #667fc5;
+  outline: none;
+}
+
+.location-options {
+  scrollbar-color: #899bd1 #e5e9fa;
+  scrollbar-width: thin;
+}
+
+.location-options::-webkit-scrollbar {
+  width: 8px;
+}
+
+.location-options::-webkit-scrollbar-track {
+  border-radius: 8px;
+  background-color: #e5e9fa;
+}
+
+.location-options::-webkit-scrollbar-thumb {
+  border: 2px solid #e5e9fa;
+  border-radius: 8px;
+  background-color: #899bd1;
+}
+
+.location-options::-webkit-scrollbar-thumb:hover {
+  background-color: #5873bd;
+}
+
+.student-phone-input .country-list {
+  border: 1px solid #dce3f4;
+  background-color: #e5e9fa;
+  color: #172344;
+  box-shadow: 0 8px 25px rgba(75, 96, 160, 0.18);
+  scrollbar-color: #899bd1 #e5e9fa;
+  scrollbar-width: thin;
+}
+
+.student-phone-input .country-list::-webkit-scrollbar {
+  width: 8px;
+}
+
+.student-phone-input .country-list::-webkit-scrollbar-track {
+  border-radius: 8px;
+  background-color: #e5e9fa;
+}
+
+.student-phone-input .country-list::-webkit-scrollbar-thumb {
+  border: 2px solid #e5e9fa;
+  border-radius: 8px;
+  background-color: #899bd1;
+}
+
+.student-phone-input .country-list::-webkit-scrollbar-thumb:hover {
+  background-color: #5873bd;
+}
+
+.student-phone-input .country-list .country-name {
+  color: #172344;
+}
+
+.student-phone-input .country-list .country .dial-code {
+  color: #536a9e;
+}
+
+.student-phone-input .country-list .country:hover,
+.student-phone-input .country-list .country.highlight {
+  background-color: #c9d3fb;
+}
+
+.student-phone-input .country-list .country.active {
+  background-color: #5873bd;
+  color: #fff;
+}
+
+.student-phone-input .country-list .country.active .country-name,
+.student-phone-input .country-list .country.active .dial-code {
+  color: #fff;
+}
+
+.student-phone-input .country-list .divider {
+  border-bottom-color: #c9d3fb;
+}
+
+.student-phone-input .country-list .search {
+  background-color: #e5e9fa;
+}
+
+.student-phone-input .country-list .search-box {
+  border-color: #c9d3fb;
+  background-color: #f7f8fe;
+  color: #172344;
+}
+
