@@ -6,13 +6,13 @@ type EmploymentDetailsProps = {
 
 const informationColumns = [
   [
-    { label: "Employee ID", value: "SUP-0012" },
+    { label: "Employee ID", value: "AC-0012" },
     { label: "Reporting Admin", value: "Dr. Anitha Krishnan, Director – Admin" },
     { label: "Employment Status", value: "Active" },
     { label: "Probation Status", value: "Completed" },
   ],
   [
-    { label: "Designation", value: "AcademicCoach" },
+    { label: "Designation", value: "Academic Coach – UI/UX Designer" },
     { label: "Employment Type", value: "Full-time · Permanent" },
     { label: "Work Location", value: "Academic Campus, Chennai (Main)" },
   ],
@@ -25,7 +25,7 @@ const informationColumns = [
 
 const employmentHistory = [
   {
-    designation: "Supervisor",
+    designation: "Academic Coach – UI/UX Designer",
     from: "01 Apr 2024",
     to: "Present",
     change: "Promotion",

@@ -46,6 +46,10 @@ export const AppApiEndpoints = {
     CREATE: "/student",
   },
 
+  TRIAL_MANAGEMENT: {
+    ASSIGN_TEACHER: "/trial-management/assign-teacher",
+  },
+
   MEETING: {
     GET_LIST: "/meetinglist",
     CREATE: "/addMeeting",

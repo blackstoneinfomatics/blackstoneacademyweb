@@ -17,12 +17,17 @@ import CompletedTrialEnrollmentModal, {
 } from "../../components/CompletedTrialEnrollmentModal";
 import Pagination from "@/components/Pagination";
 import { MdTune } from "react-icons/md";
+import axios from "axios";
+import { AppApiEndpoints } from "@/app/_components/contents/api-endpoints";
 
 type ActiveTab = "applicants" | "reschedule";
 
 interface TrialApplicant {
   id: string;
+  trialId?: string;
   studentName: string;
+  studentEmail?: string;
+  studentPhone?: string;
   mode: string;
   course: string;
   date: string;
@@ -52,6 +57,67 @@ interface TrialApplicant {
   enrollment?: EnrollmentValues;
 }
 
+interface StudentListItem {
+  _id: string;
+  trialId: string;
+  firstName: string;
+  lastName: string;
+  email?: string;
+  phoneNumber?: string | number;
+  learningInterest: string;
+  trialClassMode?: string;
+  trialClassSchedule: string;
+  availableFromTime: string;
+  availableToTime: string;
+  status?: string;
+  studentStatus?: string;
+  academicCoach?: {
+    name?: string;
+  };
+}
+
+interface StudentListResponse {
+  totalCount: number;
+  students: StudentListItem[];
+}
+
+interface TeacherOption {
+  teacherId: string;
+  teacherName: string;
+}
+
+interface TeacherRecord {
+  teacherId?: string;
+  teacherName?: string;
+  userId?: string;
+  userName?: string;
+}
+
+interface TeacherListResponse {
+  teachers?: TeacherRecord[];
+  teacher?: TeacherRecord[];
+  users?: TeacherRecord[];
+  data?: TeacherRecord[] | TeacherListResponse;
+}
+
+interface CourseOption {
+  _id: string;
+  courseName: string;
+}
+
+interface CourseListResponse {
+  courses: CourseOption[];
+}
+
+interface TrialAssignmentResponse {
+  success: boolean;
+  data?: {
+    meetingLink?: string | null;
+    studentEmailStatus?: string;
+    teacherEmailStatus?: string;
+  };
+}
+
 interface TrialFilters {
   date: string;
   mode: string;
@@ -66,30 +132,24 @@ const initialFilters: TrialFilters = {
   status: "All",
 };
 
-const baseApplicants: TrialApplicant[] = [
-  { id: "trial-01", studentName: "Robert James", mode: "Online", course: "UI/UX Design", date: "2023-09-12", fromTime: "09:00", toTime: "09:30", teacher: "Not Assigned", status: "Pending" },
-  { id: "trial-02", studentName: "Stella Salvatore", mode: "Online", course: "UI/UX Design", date: "2023-09-12", fromTime: "09:00", toTime: "09:30", teacher: "Not Assigned", status: "Pending" },
-  { id: "trial-03", studentName: "Gia Rose", mode: "Offline", course: "UI/UX Design", date: "2023-09-12", fromTime: "09:00", toTime: "09:30", teacher: "John Matthew", status: "Scheduled" },
-  { id: "trial-04", studentName: "Robert James", mode: "Online", course: "Arabic", date: "2023-09-12", fromTime: "09:00", toTime: "09:30", teacher: "John Matthew", status: "Completed" },
-  { id: "trial-05", studentName: "Gia Rose", mode: "Offline", course: "Quran", date: "2023-09-12", fromTime: "09:00", toTime: "09:30", teacher: "John Matthew", status: "Completed" },
-  { id: "trial-06", studentName: "Robert James", mode: "Offline", course: "UI/UX Design", date: "2023-09-13", fromTime: "10:00", toTime: "10:30", teacher: "John Matthew", status: "Not Attended", reportedBy: "Teacher", attendanceReason: "Student was unavailable due to a personal commitment." },
-  { id: "trial-07", studentName: "Gia Rose", mode: "Online", course: "Arabic", date: "2023-09-13", fromTime: "11:00", toTime: "11:30", teacher: "John Matthew", status: "Rescheduled", firstTrialTeacher: "John Matthew", firstTrialMode: "Online", firstTrialDate: "2023-09-12", firstTrialFromTime: "09:00", firstTrialToTime: "09:30", rescheduleReason: "Student Request", rescheduleNotes: "Student was unavailable due to a personal commitment.", rescheduledBy: "Academy Coach" },
-  { id: "trial-08", studentName: "Robert James", mode: "Offline", course: "Quran", date: "2023-09-13", fromTime: "12:00", toTime: "12:30", teacher: "John Matthew", status: "Completed" },
-  { id: "trial-09", studentName: "Gia Rose", mode: "Online", course: "UI/UX Design", date: "2023-09-14", fromTime: "13:00", toTime: "13:30", teacher: "John Matthew", status: "Completed" },
-  { id: "trial-10", studentName: "Robert James", mode: "Offline", course: "Arabic", date: "2023-09-14", fromTime: "14:00", toTime: "14:30", teacher: "John Matthew", status: "Scheduled" },
-];
+function toDateInputValue(value: string): string {
+  const datePrefix = /^(\d{4}-\d{2}-\d{2})/.exec(value);
+  if (datePrefix) return datePrefix[1];
 
-const sampleApplicants: TrialApplicant[] = Array.from(
-  { length: 50 },
-  (_, index) => ({
-    ...baseApplicants[index % baseApplicants.length],
-    id: `trial-${String(index + 1).padStart(2, "0")}`,
-  }),
-);
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return value;
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
 
 function formatDate(value: string): string {
   if (!value) return "—";
-  const date = new Date(value);
+  const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const date = dateOnly
+    ? new Date(Number(dateOnly[1]), Number(dateOnly[2]) - 1, Number(dateOnly[3]))
+    : new Date(value);
   return Number.isNaN(date.getTime())
     ? value
     : date.toLocaleDateString("en-US", {
@@ -168,7 +228,9 @@ function statusStyle(status: string): string {
 
 export default function TrialSessionPage() {
   const [activeTab, setActiveTab] = useState<ActiveTab>("applicants");
-  const [applicants, setApplicants] = useState<TrialApplicant[]>(sampleApplicants);
+  const [applicants, setApplicants] = useState<TrialApplicant[]>([]);
+  const [isLoadingApplicants, setIsLoadingApplicants] = useState(true);
+  const [applicantsError, setApplicantsError] = useState("");
   const [search, setSearch] = useState("");
   const [filters, setFilters] = useState<TrialFilters>(initialFilters);
   const [draftFilters, setDraftFilters] =
@@ -185,10 +247,21 @@ export default function TrialSessionPage() {
   const [activeDialog, setActiveDialog] = useState<
     "details" | "assign" | "reschedule" | null
   >(null);
-  const [assignmentCourse, setAssignmentCourse] = useState("");
-  const [assignmentTeacher, setAssignmentTeacher] = useState("");
+  const [assignmentTeacherId, setAssignmentTeacherId] = useState("");
   const [assignmentNotes, setAssignmentNotes] = useState("");
   const [assignmentError, setAssignmentError] = useState("");
+  const [teachers, setTeachers] = useState<TeacherOption[]>([]);
+  const [isLoadingTeachers, setIsLoadingTeachers] = useState(true);
+  const [teacherLoadError, setTeacherLoadError] = useState("");
+  const [courses, setCourses] = useState<CourseOption[]>([]);
+  const [isLoadingCourses, setIsLoadingCourses] = useState(true);
+  const [courseLoadError, setCourseLoadError] = useState("");
+  const [isAssigningTeacher, setIsAssigningTeacher] = useState(false);
+  const [assignmentConfirmation, setAssignmentConfirmation] = useState<{
+    meetingLink: string | null;
+    studentEmailStatus: string;
+    teacherEmailStatus: string;
+  } | null>(null);
   const [rescheduleMode, setRescheduleMode] = useState("");
   const [rescheduleDate, setRescheduleDate] = useState("");
   const [rescheduleTimeSlot, setRescheduleTimeSlot] = useState("");
@@ -197,6 +270,191 @@ export default function TrialSessionPage() {
   const [rescheduleNotes, setRescheduleNotes] = useState("");
   const [rescheduleError, setRescheduleError] = useState("");
   const pageSize = 10;
+
+  useEffect(() => {
+    let isCurrent = true;
+
+    const fetchApplicants = async () => {
+      setIsLoadingApplicants(true);
+      setApplicantsError("");
+
+      try {
+        const token = localStorage.getItem("AcademicCoachAuthToken");
+        if (!token) {
+          throw new Error("Academic Coach authentication is required. Please sign in again.");
+        }
+
+        const academicCoachId = localStorage.getItem("AcademicCoachPortalId");
+        const response = await axios.get<StudentListResponse>(
+          `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.STUDENT.GET_LIST}`,
+          {
+            params: academicCoachId ? { academicCoachId } : undefined,
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          },
+        );
+
+        if (!Array.isArray(response.data?.students)) {
+          throw new Error("The student list response is not in the expected format.");
+        }
+
+        const mappedApplicants = response.data.students.map((student) => {
+          const trialClassMode = student.trialClassMode ?? "";
+          const normalizedMode = trialClassMode.toLowerCase();
+
+          return {
+            id: student.trialId || student._id,
+            trialId: student.trialId,
+            studentName: `${student.firstName} ${student.lastName}`.trim(),
+            studentEmail: student.email,
+            studentPhone: student.phoneNumber?.toString(),
+            mode:
+              normalizedMode === "online"
+                ? "Online"
+                : normalizedMode === "offline"
+                  ? "Offline"
+                  : trialClassMode || "—",
+            course: student.learningInterest,
+            date: toDateInputValue(student.trialClassSchedule),
+            fromTime: student.availableFromTime,
+            toTime: student.availableToTime,
+            teacher: student.academicCoach?.name || "Not Assigned",
+            status: (student.studentStatus || student.status || "Unknown")
+              .trim()
+              .toLowerCase()
+              .replace(/\b\w/g, (letter) => letter.toUpperCase()),
+          };
+        });
+
+        if (isCurrent) setApplicants(mappedApplicants);
+      } catch (error) {
+        if (isCurrent) {
+          setApplicantsError(
+            error instanceof Error ? error.message : "Failed to load trial applicants.",
+          );
+        }
+      } finally {
+        if (isCurrent) setIsLoadingApplicants(false);
+      }
+    };
+
+    void fetchApplicants();
+    return () => {
+      isCurrent = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let isCurrent = true;
+
+    const fetchCourses = async () => {
+      setIsLoadingCourses(true);
+      setCourseLoadError("");
+
+      try {
+        const token = localStorage.getItem("AcademicCoachAuthToken");
+        if (!token) {
+          throw new Error("Academic Coach authentication is required. Please sign in again.");
+        }
+
+        const response = await axios.get<CourseListResponse>(
+          `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.COURSE.GET_LIST}`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          },
+        );
+
+        if (!Array.isArray(response.data?.courses)) {
+          throw new Error("The course list response is not in the expected format.");
+        }
+
+        const validCourses = response.data.courses.filter(
+          (course) => course._id && course.courseName,
+        );
+        if (isCurrent) setCourses(validCourses);
+      } catch (error) {
+        if (isCurrent) {
+          setCourseLoadError(
+            error instanceof Error ? error.message : "Failed to load courses.",
+          );
+        }
+      } finally {
+        if (isCurrent) setIsLoadingCourses(false);
+      }
+    };
+
+    void fetchCourses();
+    return () => {
+      isCurrent = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    let isCurrent = true;
+
+    const fetchTeachers = async () => {
+      setIsLoadingTeachers(true);
+      setTeacherLoadError("");
+
+      try {
+        const token = localStorage.getItem("AcademicCoachAuthToken");
+        if (!token) {
+          throw new Error("Academic Coach authentication is required. Please sign in again.");
+        }
+
+        const response = await axios.get<TeacherListResponse | TeacherRecord[]>(
+          `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.TEACHERMEETING.GET_TEACHER_MEET}`,
+          {
+            headers: {
+              Authorization: `Bearer ${token}`,
+            },
+          },
+        );
+        const payload = response.data;
+        const records = Array.isArray(payload)
+          ? payload
+          : payload.teachers ??
+            payload.teacher ??
+            payload.users ??
+            (Array.isArray(payload.data)
+              ? payload.data
+              : payload.data?.teachers ??
+                payload.data?.teacher ??
+                payload.data?.users);
+
+        if (!records?.length) {
+          throw new Error("The teacher list response did not contain any teachers.");
+        }
+
+        const mappedTeachers = records.map((teacher) => {
+          const teacherId = teacher.teacherId || teacher.userId;
+          const teacherName = teacher.teacherName || teacher.userName;
+          if (!teacherId || !teacherName) {
+            throw new Error("A teacher record is missing its ID or name.");
+          }
+          return { teacherId, teacherName };
+        });
+
+        if (isCurrent) setTeachers(mappedTeachers);
+      } catch (error) {
+        if (isCurrent) {
+          setTeacherLoadError(
+            error instanceof Error ? error.message : "Failed to load teachers.",
+          );
+        }
+      } finally {
+        if (isCurrent) setIsLoadingTeachers(false);
+      }
+    };
+
+    void fetchTeachers();
+    return () => {
+      isCurrent = false;
+    };
+  }, []);
 
   const filteredApplicants = useMemo(() => {
     const normalizedSearch = search.trim().toLowerCase();
@@ -256,8 +514,7 @@ export default function TrialSessionPage() {
       setRescheduleError("");
     }
     if (dialog === "assign") {
-      setAssignmentCourse(applicant.course);
-      setAssignmentTeacher("");
+      setAssignmentTeacherId("");
       setAssignmentNotes("");
       setAssignmentError("");
     }
@@ -306,31 +563,89 @@ export default function TrialSessionPage() {
     setActionMenuFor(null);
   };
 
-  const handleAssignTeacher = (event: FormEvent<HTMLFormElement>) => {
+  const handleAssignTeacher = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!selectedApplicant) {
       setAssignmentError("Select a student before assigning a teacher.");
       return;
     }
-    if (!assignmentTeacher) {
+    if (!selectedApplicant.trialId) {
+      setAssignmentError("This trial must be saved before a teacher can be assigned.");
+      return;
+    }
+
+    const selectedTeacher = teachers.find(
+      (teacher) => teacher.teacherId === assignmentTeacherId,
+    );
+    if (!selectedTeacher) {
       setAssignmentError("Select a teacher to continue.");
       return;
     }
 
-    setApplicants((current) =>
-      current.map((applicant) =>
-        applicant.id === selectedApplicant.id
-          ? {
-              ...applicant,
-              course: assignmentCourse,
-              teacher: assignmentTeacher,
-              status: "Scheduled",
-              assignmentNotes,
-            }
-          : applicant,
-      ),
-    );
-    closeApplicantDialog();
+    const token = localStorage.getItem("AcademicCoachAuthToken");
+    if (!token) {
+      setAssignmentError("Academic Coach authentication is required. Please sign in again.");
+      return;
+    }
+
+    setIsAssigningTeacher(true);
+    setAssignmentError("");
+    try {
+      const response = await axios.post<TrialAssignmentResponse>(
+        `${AppApiEndpoints.API_END_POINT}${AppApiEndpoints.TRIAL_MANAGEMENT.ASSIGN_TEACHER}`,
+        {
+          trialId: selectedApplicant.trialId,
+          teacher: {
+            teacherId: selectedTeacher.teacherId,
+            teacherName: selectedTeacher.teacherName,
+          },
+          assignmentNotes,
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+        },
+      );
+
+      if (!response.data?.success) {
+        throw new Error("The teacher assignment was not accepted by the server.");
+      }
+
+      setApplicants((current) =>
+        current.map((applicant) =>
+          applicant.id === selectedApplicant.id
+            ? {
+                ...applicant,
+                teacher: selectedTeacher.teacherName,
+                status: "Scheduled",
+                assignmentNotes,
+              }
+            : applicant,
+        ),
+      );
+      setAssignmentConfirmation({
+        meetingLink: response.data.data?.meetingLink ?? null,
+        studentEmailStatus:
+          response.data.data?.studentEmailStatus ?? "Status not returned",
+        teacherEmailStatus:
+          response.data.data?.teacherEmailStatus ?? "Status not returned",
+      });
+      closeApplicantDialog();
+    } catch (error) {
+      const serverMessage = axios.isAxiosError<{ message?: string }>(error)
+        ? error.response?.data?.message
+        : undefined;
+      setAssignmentError(
+        serverMessage ||
+          (error instanceof Error
+            ? error.message
+            : "Failed to assign the teacher."),
+      );
+    } finally {
+      setIsAssigningTeacher(false);
+    }
   };
 
   const handleRescheduleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -404,6 +719,37 @@ export default function TrialSessionPage() {
         currentSection="Trial Session"
         onAddStudent={() => setIsAddStudentOpen(true)}
       />
+      {assignmentConfirmation && (
+        <div
+          role="status"
+          className="mx-2 mb-3 flex flex-wrap items-center gap-x-3 gap-y-1 rounded-lg border border-[#b7d9c0] bg-[#f0f9f2] px-3 py-2 text-xs text-[#285c35] dark:border-[#42664a] dark:bg-[#26372a] dark:text-[#b8e3c0]"
+        >
+          <span>Teacher assignment completed.</span>
+          {assignmentConfirmation.meetingLink ? (
+            <a
+              href={assignmentConfirmation.meetingLink}
+              target="_blank"
+              rel="noreferrer"
+              className="font-medium underline"
+            >
+              Open Jitsi meeting
+            </a>
+          ) : (
+            <span>Meeting link was not returned by the server.</span>
+          )}
+          <span>
+            Invitation email status — student: {assignmentConfirmation.studentEmailStatus};
+            teacher: {assignmentConfirmation.teacherEmailStatus}
+          </span>
+          <button
+            type="button"
+            onClick={() => setAssignmentConfirmation(null)}
+            className="ml-auto font-medium underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
       <div className="mb-3 flex gap-6  px-2 dark:border-[#4a4a4a]">
         <button
           type="button"
@@ -500,7 +846,11 @@ export default function TrialSessionPage() {
                 {visibleApplicants.length === 0 ? (
                   <tr>
                     <td colSpan={8} className="px-4 py-10 text-center text-[#7b8494] dark:text-gray-300">
-                      {activeTab === "reschedule"
+                      {isLoadingApplicants
+                        ? "Loading trial applicants..."
+                        : applicantsError
+                          ? `Unable to load trial applicants: ${applicantsError}`
+                          : activeTab === "reschedule"
                         ? "No trial classes to reschedule."
                         : "No trial applicants found."}
                     </td>
@@ -561,7 +911,7 @@ export default function TrialSessionPage() {
                               aria-label={`${applicant.studentName} actions`}
                               className="absolute right-0 top-full z-20 mt-1 w-40 overflow-hidden rounded-lg border border-[#d9dce4] bg-white text-center shadow-lg dark:border-[#5F5959] dark:bg-[#30343f]"
                             >
-                              {applicant.status === "Pending" ? (
+                              {applicant.status.trim().toLowerCase() === "pending" ? (
                                 <>
                                   <button
                                     type="button"
@@ -1080,8 +1430,8 @@ export default function TrialSessionPage() {
                 <dl className="grid grid-cols-1 gap-x-4 gap-y-2 sm:grid-cols-3">
                   {[
                     ["Student Name", selectedApplicant.studentName],
-                    ["Email", studentEmail(selectedApplicant.studentName)],
-                    ["Mobile Number", "+91 00000 00000"],
+                    ["Email", selectedApplicant.studentEmail || "—"],
+                    ["Mobile Number", selectedApplicant.studentPhone || "—"],
                   ].map(([label, value]) => (
                     <div key={label} className="min-w-0">
                       <dt className="text-[10px] font-medium text-[#26334D] dark:text-[#D6D6D6]">
@@ -1131,38 +1481,53 @@ export default function TrialSessionPage() {
                 <label className="block text-[10px] font-medium text-[#26334D] dark:text-[#D6D6D6]">
                   Course
                   <select
-                    required
-                    value={assignmentCourse}
-                    onChange={(event) => setAssignmentCourse(event.target.value)}
-                    className="mt-1 block h-8 w-full rounded border border-[#D1D5DB] bg-white px-2 text-[10px] font-normal text-[#344054] outline-none focus:border-[#576CBC] dark:border-[#5F5959] dark:bg-[#343434] dark:text-white"
+                    value=""
+                    aria-readonly="true"
+                    onChange={() => undefined}
+                    className="mt-1 block h-8 w-full rounded border border-[#D1D5DB] bg-[#F9FAFB] px-2 text-[10px] font-normal text-[#344054] dark:border-[#5F5959] dark:bg-[#343434] dark:text-white"
                   >
-                    {Array.from(new Set(applicants.map((item) => item.course))).map(
-                      (course) => (
-                        <option key={course} value={course}>
-                          {course}
-                        </option>
-                      ),
-                    )}
+
+                    {courses.map((course) => (
+                      <option key={course._id} value={course.courseName}>
+                        {course.courseName}
+                      </option>
+                    ))}
                   </select>
                 </label>
+                {isLoadingCourses && (
+                  <p className="text-[10px] text-gray-500">Loading courses...</p>
+                )}
+                {courseLoadError && (
+                  <p role="alert" className="text-xs text-red-600">
+                    Unable to load courses: {courseLoadError}
+                  </p>
+                )}
                 <label className="block text-[10px] font-medium text-[#26334D] dark:text-[#D6D6D6]">
                   Select Teacher
                   <select
                     required
-                    value={assignmentTeacher}
-                    onChange={(event) => setAssignmentTeacher(event.target.value)}
+                    disabled={isLoadingTeachers || isAssigningTeacher}
+                    value={assignmentTeacherId}
+                    onChange={(event) =>
+                      setAssignmentTeacherId(event.target.value)
+                    }
                     className="mt-1 block h-8 w-full rounded border border-[#D1D5DB] bg-white px-2 text-[10px] font-normal text-[#344054] outline-none focus:border-[#576CBC] dark:border-[#5F5959] dark:bg-[#343434] dark:text-white"
                   >
-                    <option value="">Select a teacher</option>
-                    {["John Matthew", "Sarah Wilson", "David Thomas"].map(
-                      (teacher) => (
-                        <option key={teacher} value={teacher}>
-                          {teacher}
-                        </option>
-                      ),
-                    )}
+                    <option value="">
+                      {isLoadingTeachers ? "Loading teachers..." : "Select a teacher"}
+                    </option>
+                    {teachers.map((teacher) => (
+                      <option key={teacher.teacherId} value={teacher.teacherId}>
+                        {teacher.teacherName}
+                      </option>
+                    ))}
                   </select>
                 </label>
+                {teacherLoadError && (
+                  <p role="alert" className="text-xs text-red-600">
+                    Unable to load teachers: {teacherLoadError}
+                  </p>
+                )}
                 <label className="block text-[10px] font-medium text-[#26334D] dark:text-[#D6D6D6]">
                   Assignment Notes
                   <textarea
@@ -1182,6 +1547,7 @@ export default function TrialSessionPage() {
               <div className="flex justify-end gap-2 border-t border-[#E5E7EB] pt-2 dark:border-[#555555]">
                 <button
                   type="button"
+                  disabled={isAssigningTeacher}
                   onClick={closeApplicantDialog}
                   className="rounded-md border border-[#576CBC] px-4 py-1.5 text-xs font-medium text-[#576CBC] hover:bg-[#576CBC]/5 dark:text-[#A9B6F0]"
                 >
@@ -1189,9 +1555,10 @@ export default function TrialSessionPage() {
                 </button>
                 <button
                   type="submit"
-                  className="rounded-md bg-[#576CBC] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#4459A9]"
+                  disabled={isAssigningTeacher || isLoadingTeachers || teachers.length === 0}
+                  className="rounded-md bg-[#576CBC] px-4 py-1.5 text-xs font-medium text-white hover:bg-[#4459A9] disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  Assign Teacher
+                  {isAssigningTeacher ? "Assigning..." : "Assign Teacher"}
                 </button>
               </div>
             </form>
